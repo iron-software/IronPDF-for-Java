@@ -157,7 +157,7 @@ public class IronPdfEngineConnection {
     }
 
     /**
-     * <P>Optional. Sets the authentication token for IronPdfEngine 2026.11 or later.</p>
+     * <P>Optional. Sets the authentication token for IronPdfEngine 2026.12 or later.</p>
      * <P>When a token is set, IronPDF sends the gRPC metadata
      * {@code authorization: Bearer <token>} with every call to IronPdfEngine.</p>
      * <P>Use it with an engine that was started with the environment variable
@@ -166,7 +166,7 @@ public class IronPdfEngineConnection {
      * through the {@code IRONPDF_ENGINE_AUTH_TOKEN} environment variable of that subprocess.
      * IronPDF does not log the token.</p>
      * <P>If you do not call this method, IronPDF does not send the header and does not set the variable.
-     * IronPdfEngine versions before 2026.11 ignore the header and the variable.</p>
+     * IronPdfEngine versions before 2026.12 ignore the header and the variable.</p>
      * <P>In CUSTOM mode, you can also add the header to your own channel with a {@code ClientInterceptor}.
      * Do not do both, because the engine then receives two {@code authorization} values.</p>
      *
@@ -195,7 +195,7 @@ public class IronPdfEngineConnection {
     }
 
     /**
-     * <P>Optional. Encrypts the connection to a remote IronPdfEngine 2026.11 or later with TLS.</p>
+     * <P>Optional. Encrypts the connection to a remote IronPdfEngine 2026.12 or later with TLS.</p>
      * <P>IronPDF checks the engine certificate against the default trust store of the JVM.
      * Use this method when a public CA or a CA in the JVM trust store signed the engine certificate.
      * For a self-signed certificate or a private CA, use {@link #withTrustedCertificate(Path)}.</p>
@@ -228,7 +228,7 @@ public class IronPdfEngineConnection {
     }
 
     /**
-     * <P>Optional. Encrypts the connection to a remote IronPdfEngine 2026.11 or later with TLS, and trusts only
+     * <P>Optional. Encrypts the connection to a remote IronPdfEngine 2026.12 or later with TLS, and trusts only
      * the certificates in the given PEM file.</p>
      * <P>Use this method for an engine with a self-signed certificate (give the engine certificate) or with a
      * certificate from a private CA (give the CA certificate). IronPDF does not use the JVM trust store.

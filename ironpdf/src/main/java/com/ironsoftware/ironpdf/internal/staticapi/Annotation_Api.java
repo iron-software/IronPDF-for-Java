@@ -1,14 +1,20 @@
 package com.ironsoftware.ironpdf.internal.staticapi;
 
 import java.awt.Rectangle;
+import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.List;
  
+import com.ironsoftware.ironpdf.annotation.InkAnnotationOptions;
 import com.ironsoftware.ironpdf.annotation.LinkAnnotation;
 import com.ironsoftware.ironpdf.annotation.TextAnnotation;
 import com.ironsoftware.ironpdf.internal.proto.EmptyResultP;
 import com.ironsoftware.ironpdf.internal.proto.IntResultP;
+import com.ironsoftware.ironpdf.internal.proto.PdfiumAddInkAnnotationRequestP;
 import com.ironsoftware.ironpdf.internal.proto.PdfiumAddLinkAnnotationRequestP;
+import com.ironsoftware.ironpdf.internal.proto.PdfiumGetInkAnnotationStrokesResultP;
+import com.ironsoftware.ironpdf.internal.proto.PdfiumInkPointP;
+import com.ironsoftware.ironpdf.internal.proto.PdfiumInkStrokeP;
 import com.ironsoftware.ironpdf.internal.proto.PdfiumAddTextAnnotationRequestP;
 import com.ironsoftware.ironpdf.internal.proto.PdfiumGetAnnotationCountRequestP;
 import com.ironsoftware.ironpdf.internal.proto.PdfiumGetAnnotationRequestP;
@@ -266,5 +272,178 @@ public final class Annotation_Api {
         // After a successful add, the new annotation index is the old count - 1.
         int newCount = getAnnotationCount(internalPdfDocument, link.getPageIndex());
         link.setAnnotationIndex(newCount - 1);
+    }
+
+    /**
+     * The largest absolute coordinate or stroke width that an ink annotation accepts. The annotation's bounding
+     * rectangle is stored as 32-bit integers, so a larger value would overflow it. Matches
+     * {@code InkAnnotation.MaxCoordinate} on the C# side.
+     */
+    public static final float INK_MAX_COORDINATE = 1_000_000_000f;
+
+    /**
+     * Checks that the strokes can be drawn: at least one stroke, no {@code null} or empty stroke, and every
+     * coordinate a finite number within {@link #INK_MAX_COORDINATE}. Mirrors {@code InkAnnotation.ValidateStrokes}
+     * on the C# side, so bad input fails here before anything is sent to the engine.
+     *
+     * @param strokes the strokes
+     * @throws IllegalArgumentException when a stroke cannot be drawn
+     */
+    public static void validateInkStrokes(List<? extends List<? extends Point2D>> strokes) {
+        if (strokes == null) {
+            throw new IllegalArgumentException("strokes cannot be null");
+        }
+        if (strokes.isEmpty()) {
+            throw new IllegalArgumentException("An ink annotation needs at least one stroke.");
+        }
+        for (int i = 0; i < strokes.size(); i++) {
+            List<? extends Point2D> stroke = strokes.get(i);
+            if (stroke == null || stroke.isEmpty()) {
+                throw new IllegalArgumentException("Ink stroke " + i + " has no points");
+            }
+            for (int p = 0; p < stroke.size(); p++) {
+                Point2D point = stroke.get(p);
+                if (point == null || !isUsableInkValue(point.getX()) || !isUsableInkValue(point.getY())) {
+                    throw new IllegalArgumentException("Ink stroke " + i + " point " + p
+                            + " has a coordinate that is not a finite number within +/-" + (long) INK_MAX_COORDINATE);
+                }
+            }
+        }
+    }
+
+    /**
+     * Checks the stroke width and returns the width sent to the engine. Values less than or equal to 0 are drawn
+     * as 1, as on the C# side. NaN or a width above {@link #INK_MAX_COORDINATE} would overflow the bounding
+     * rectangle, so they throw.
+     *
+     * @param strokeWidth the requested stroke width
+     * @return the stroke width to draw
+     * @throws IllegalArgumentException when the stroke width is NaN or too large
+     */
+    public static float effectiveInkStrokeWidth(float strokeWidth) {
+        if (Float.isNaN(strokeWidth) || strokeWidth > INK_MAX_COORDINATE) {
+            throw new IllegalArgumentException(
+                    "The stroke width must be a number no greater than " + (long) INK_MAX_COORDINATE + ".");
+        }
+        return strokeWidth <= 0f ? 1.0f : strokeWidth;
+    }
+
+    private static boolean isUsableInkValue(double value) {
+        return !Double.isNaN(value) && !Double.isInfinite(value)
+                && value >= -INK_MAX_COORDINATE && value <= INK_MAX_COORDINATE;
+    }
+
+    /**
+     * Adds a freehand ink annotation via the {@code Pdfium_Annotation_AddInkAnnotation} RPC.
+     *
+     * <p>Mirrors {@code IronPdf.Engines.Pdfium.GrpcPdfClient.AddInkAnnotation} on the C# side.</p>
+     *
+     * @param internalPdfDocument the internal pdf document
+     * @param pageIndex           zero-based page index
+     * @param strokes             one or more strokes, each a list of points in page user-space coordinates
+     * @param options             color, stroke width and visibility, or {@code null} for the defaults
+     * @return the new number of annotations on the page
+     */
+    public static int addInkAnnotation(InternalPdfDocument internalPdfDocument, int pageIndex,
+                                       List<? extends List<? extends Point2D>> strokes,
+                                       InkAnnotationOptions options) {
+        if (pageIndex < 0) {
+            throw new IllegalArgumentException("Invalid page index when adding ink annotation");
+        }
+        validateInkStrokes(strokes);
+        if (options == null) {
+            options = new InkAnnotationOptions();
+        }
+        float strokeWidth = effectiveInkStrokeWidth(options.getStrokeWidth());
+
+        RpcClient client = Access.ensureConnection();
+
+        PdfiumAddInkAnnotationRequestP.Builder req = PdfiumAddInkAnnotationRequestP.newBuilder();
+        req.setDocument(internalPdfDocument.remoteDocument);
+        req.setPageIndex(pageIndex);
+        req.setStrokeWidth(strokeWidth);
+        req.setHidden(options.isHidden());
+        // color_code is optional: leave it unset for the engine's default color. An empty string is not a color,
+        // and the engine would fail to parse it.
+        if (options.getColorCode() != null && !options.getColorCode().trim().isEmpty()) {
+            req.setColorCode(options.getColorCode());
+        }
+        for (List<? extends Point2D> stroke : strokes) {
+            PdfiumInkStrokeP.Builder strokeProto = PdfiumInkStrokeP.newBuilder();
+            for (Point2D point : stroke) {
+                strokeProto.addPoints(PdfiumInkPointP.newBuilder()
+                        .setX((float) point.getX())
+                        .setY((float) point.getY()));
+            }
+            req.addStrokes(strokeProto);
+        }
+
+        IntResultP res = client.GetBlockingStub("addInkAnnotation").pdfiumAnnotationAddInkAnnotation(req.build());
+
+        if (res.getResultOrExceptionCase() == IntResultP.ResultOrExceptionCase.EXCEPTION) {
+            throw Exception_Converter.fromProto(res.getException());
+        }
+        return res.getResult();
+    }
+
+    /**
+     * Number of strokes on an ink annotation.
+     *
+     * @param internalPdfDocument the internal pdf document
+     * @param pageIndex           zero-based page index
+     * @param annotationIndex     zero-based index of the annotation on the page
+     * @return the number of strokes
+     */
+    public static int getInkAnnotationStrokeCount(InternalPdfDocument internalPdfDocument, int pageIndex,
+                                                  int annotationIndex) {
+        RpcClient client = Access.ensureConnection();
+
+        PdfiumGetAnnotationRequestP.Builder req = PdfiumGetAnnotationRequestP.newBuilder();
+        req.setDocument(internalPdfDocument.remoteDocument);
+        req.setPageIndex(pageIndex);
+        req.setAnnotIndex(annotationIndex);
+
+        IntResultP res = client.GetBlockingStub("getInkAnnotationStrokeCount")
+                .pdfiumAnnotationGetInkAnnotationStrokeCountRequestP(req.build());
+
+        if (res.getResultOrExceptionCase() == IntResultP.ResultOrExceptionCase.EXCEPTION) {
+            throw Exception_Converter.fromProto(res.getException());
+        }
+        return res.getResult();
+    }
+
+    /**
+     * The points of every stroke on an ink annotation, in page user-space coordinates.
+     *
+     * @param internalPdfDocument the internal pdf document
+     * @param pageIndex           zero-based page index
+     * @param annotationIndex     zero-based index of the annotation on the page
+     * @return the strokes
+     */
+    public static List<List<Point2D.Float>> getInkAnnotationStrokes(InternalPdfDocument internalPdfDocument,
+                                                                    int pageIndex, int annotationIndex) {
+        RpcClient client = Access.ensureConnection();
+
+        PdfiumGetAnnotationRequestP.Builder req = PdfiumGetAnnotationRequestP.newBuilder();
+        req.setDocument(internalPdfDocument.remoteDocument);
+        req.setPageIndex(pageIndex);
+        req.setAnnotIndex(annotationIndex);
+
+        PdfiumGetInkAnnotationStrokesResultP res = client.GetBlockingStub("getInkAnnotationStrokes")
+                .pdfiumAnnotationGetInkAnnotationStrokesRequestP(req.build());
+
+        if (res.getResultOrExceptionCase() == PdfiumGetInkAnnotationStrokesResultP.ResultOrExceptionCase.EXCEPTION) {
+            throw Exception_Converter.fromProto(res.getException());
+        }
+
+        List<List<Point2D.Float>> strokes = new ArrayList<>();
+        for (PdfiumInkStrokeP stroke : res.getResult().getStrokesList()) {
+            List<Point2D.Float> points = new ArrayList<>();
+            for (PdfiumInkPointP point : stroke.getPointsList()) {
+                points.add(new Point2D.Float(point.getX(), point.getY()));
+            }
+            strokes.add(points);
+        }
+        return strokes;
     }
 }

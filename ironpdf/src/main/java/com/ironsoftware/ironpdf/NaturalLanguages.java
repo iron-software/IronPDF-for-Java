@@ -117,6 +117,54 @@ public enum NaturalLanguages {
          * Mandarin Chinese Language
          */
         MandarinChinese(28),
+        /**
+         * Norwegian Language (BCP-47 "no")
+         */
+        Norwegian(260),
+        /**
+         * Norwegian Bokmål Language (BCP-47 "nb")
+         */
+        NorwegianBokmal(261),
+        /**
+         * Norwegian Nynorsk Language (BCP-47 "nn")
+         */
+        NorwegianNynorsk(262),
+        /**
+         * Polish Language (BCP-47 "pl")
+         */
+        Polish(263),
+        /**
+         * Japanese Language (BCP-47 "ja")
+         */
+        Japanese(264),
+        /**
+         * Russian Language (BCP-47 "ru")
+         */
+        Russian(265),
+        /**
+         * Vietnamese Language (BCP-47 "vi")
+         */
+        Vietnamese(266),
+        /**
+         * Burmese Language (BCP-47 "my")
+         */
+        Burmese(267),
+        /**
+         * Thai Language (BCP-47 "th")
+         */
+        Thai(268),
+        /**
+         * Hebrew Language (BCP-47 "he")
+         */
+        Hebrew(269),
+        /**
+         * Ukrainian Language (BCP-47 "uk")
+         */
+        Ukrainian(270),
+        /**
+         * Hindi Language (BCP-47 "hi")
+         */
+        Hindi(271),
 
     //endregion
 
@@ -1139,7 +1187,105 @@ public enum NaturalLanguages {
         /**
          * Mandarin Chinese Language for Taiwan Region
          */
-        MandarinChinese_Taiwan(259);
+        MandarinChinese_Taiwan(259),
+        //endregion
+
+        //region Norwegian
+        /**
+         * Norwegian Language for Norway Region
+         */
+        Norwegian_Norway(272),
+        /**
+         * Norwegian Bokmål Language for Norway Region
+         */
+        NorwegianBokmal_Norway(273),
+        /**
+         * Norwegian Nynorsk Language for Norway Region
+         */
+        NorwegianNynorsk_Norway(274),
+        //endregion
+
+        //region Polish
+        /**
+         * Polish Language for Poland Region
+         */
+        Polish_Poland(275),
+        //endregion
+
+        //region Japanese
+        /**
+         * Japanese Language for Japan Region
+         */
+        Japanese_Japan(276),
+        //endregion
+
+        //region Russian
+        /**
+         * Russian Language for Belarus Region
+         */
+        Russian_Belarus(277),
+        /**
+         * Russian Language for Kazakhstan Region
+         */
+        Russian_Kazakhstan(278),
+        /**
+         * Russian Language for Kyrgyzstan Region
+         */
+        Russian_Kyrgyzstan(279),
+        /**
+         * Russian Language for Moldova Region
+         */
+        Russian_Moldova(280),
+        /**
+         * Russian Language for Russia Region
+         */
+        Russian_Russia(281),
+        /**
+         * Russian Language for Ukraine Region
+         */
+        Russian_Ukraine(282),
+        //endregion
+
+        //region Vietnamese
+        /**
+         * Vietnamese Language for Vietnam Region
+         */
+        Vietnamese_Vietnam(283),
+        //endregion
+
+        //region Burmese
+        /**
+         * Burmese Language for Myanmar Region
+         */
+        Burmese_Myanmar(284),
+        //endregion
+
+        //region Thai
+        /**
+         * Thai Language for Thailand Region
+         */
+        Thai_Thailand(285),
+        //endregion
+
+        //region Hebrew
+        /**
+         * Hebrew Language for Israel Region
+         */
+        Hebrew_Israel(286),
+        //endregion
+
+        //region Ukrainian
+        /**
+         * Ukrainian Language for Ukraine Region
+         */
+        Ukrainian_Ukraine(287),
+        //endregion
+
+        //region Hindi
+        /**
+         * Hindi Language for India Region
+         */
+        Hindi_India(288);
         //endregion
 
         private final int value;

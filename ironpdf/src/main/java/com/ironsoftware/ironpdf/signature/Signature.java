@@ -67,6 +67,16 @@ public class Signature {
     private String timeStampUrl = null;
 
     /**
+     * User name for a timestamp server that requires a login (HTTP Basic authentication).
+     */
+    private String timeStampUsername = null;
+
+    /**
+     * Password for {@link #timeStampUsername}.
+     */
+    private String timeStampPassword = null;
+
+    /**
      * Name (/T) of an existing, unsigned signature field to sign into, instead of appending a new one.
      */
     private String signatureFieldName = null;
@@ -300,6 +310,48 @@ public class Signature {
      */
     public void setTimeStampUrl(String timeStampUrl) {
         this.timeStampUrl = timeStampUrl;
+    }
+
+    /**
+     * Gets the user name for a timestamp server that requires a login.
+     *
+     * @return the user name, or {@code null}
+     */
+    public String getTimeStampUsername() {
+        return timeStampUsername;
+    }
+
+    /**
+     * Sets the user name for a timestamp server that requires a login (HTTP Basic authentication).
+     * {@code null}, empty or whitespace-only sends no credentials.
+     *
+     * <p>Use an {@code https://} {@link #setTimeStampUrl(String) timestamp URL}: over plain {@code http://}
+     * the password travels in clear text, and IronPDF logs a warning. Needs IronPdfEngine 2026.12 or later;
+     * an older engine requests the timestamp without the credentials.</p>
+     *
+     * @param timeStampUsername the user name
+     */
+    public void setTimeStampUsername(String timeStampUsername) {
+        this.timeStampUsername = timeStampUsername;
+    }
+
+    /**
+     * Gets the password for {@link #getTimeStampUsername()}.
+     *
+     * @return the password, or {@code null}
+     */
+    public String getTimeStampPassword() {
+        return timeStampPassword;
+    }
+
+    /**
+     * Sets the password for {@link #setTimeStampUsername(String)}. Sent only together with a user name; a user
+     * name without a password sends an empty password.
+     *
+     * @param timeStampPassword the password
+     */
+    public void setTimeStampPassword(String timeStampPassword) {
+        this.timeStampPassword = timeStampPassword;
     }
 
     /**

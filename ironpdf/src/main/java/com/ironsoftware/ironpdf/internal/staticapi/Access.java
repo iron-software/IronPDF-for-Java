@@ -328,12 +328,12 @@ final class Access {
      *
      * <p>The token goes into the environment and not into the command line, because the
      * command line is visible in the process list and in the IronPdfEngine start-up log.
-     * IronPdfEngine 2026.11 refuses {@code auth_token=} on the command line.</p>
+     * IronPdfEngine 2026.12 refuses {@code auth_token=} on the command line.</p>
      *
      * <p>With no token, this method removes an {@code IRONPDF_ENGINE_AUTH_TOKEN} value that the subprocess
      * inherits from the JVM environment. Without a token, the client sends no {@code authorization} header.
-     * IronPdfEngine 2026.11 would then refuse every call from the client that started it.
-     * Engines before 2026.11 ignore the variable, so the removal does not change their behaviour.</p>
+     * IronPdfEngine 2026.12 would then refuse every call from the client that started it.
+     * Engines before 2026.12 ignore the variable, so the removal does not change their behaviour.</p>
      *
      * @param environment the environment of the subprocess (for example {@link ProcessBuilder#environment()}).
      * @param authToken   the token, or {@code null}.
@@ -370,7 +370,7 @@ final class Access {
      *
      * <p>The key goes into the environment and not into the command line, because the
      * command line is visible in the process list and in the IronPdfEngine start-up log.
-     * IronPdfEngine 2026.11 and later read {@code IRONPDF_ENGINE_LICENSE_KEY} at start-up.
+     * IronPdfEngine 2026.12 and later read {@code IRONPDF_ENGINE_LICENSE_KEY} at start-up.
      * Earlier engines ignore the variable. For all engines, {@link #setLicenseKey()} also sends
      * the key over gRPC after each successful handshake.</p>
      *
@@ -470,7 +470,7 @@ final class Access {
      * Builds the command line that starts an IronPdfEngine subprocess.
      *
      * <p>{@code serverHost} is the address that the client connects to (127.0.0.1 by default).
-     * When it is {@code localhost} or an IP address, IronPdfEngine 2026.11 and later listen only
+     * When it is {@code localhost} or an IP address, IronPdfEngine 2026.12 and later listen only
      * on that address. Thus other machines cannot connect to a subprocess on 127.0.0.1.
      * Earlier IronPdfEngine versions ignore the argument and listen on all interfaces.</p>
      *

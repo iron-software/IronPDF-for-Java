@@ -93,6 +93,9 @@ service IronPdfService {
   rpc Pdfium_Annotation_GetTextAnnotationRequestP(PdfiumGetAnnotationRequestP) returns (PdfiumGetTextAnnotationResultP){}
   rpc Pdfium_Annotation_RemoveAnnotation(PdfiumRemoveAnnotationRequestP) returns (IntResultP){}
   rpc Pdfium_Annotation_AddLinkAnnotation(PdfiumAddLinkAnnotationRequestP)  returns (EmptyResultP){}
+  rpc Pdfium_Annotation_AddInkAnnotation(PdfiumAddInkAnnotationRequestP) returns (IntResultP){}
+  rpc Pdfium_Annotation_GetInkAnnotationStrokeCountRequestP(PdfiumGetAnnotationRequestP) returns (IntResultP){}
+  rpc Pdfium_Annotation_GetInkAnnotationStrokesRequestP(PdfiumGetAnnotationRequestP) returns (PdfiumGetInkAnnotationStrokesResultP){}
 
   //PDFIUM_Attachment
   rpc Pdfium_Attachment_GetPdfAttachmentCount(PdfiumGetPdfAttachmentCountRequestP) returns(PdfiumGetPdfAttachmentCountResultP){}
@@ -228,6 +231,10 @@ service IronPdfService {
   rpc Pdfium_Signature_GetSignatureByteRange(PdfiumGetSignatureByteRangeRequestP) returns (IntListResultP);
 
   //HSM_Signature
+  // Signing for IHsmSigner signers (PKCS#11 tokens, ExternalSigner): the caller chooses the placeholder size and
+  // signs immediately. PdfSignature signatures whose key stays in the client (certificate keys, external signature
+  // providers, deferred signatures) use Pdfium_Signature_Sign with client_side_signing instead (PDF-1822), which
+  // sizes the placeholder from the certificate and keeps every PdfSignature option.
   rpc Get_Data_To_Sign(stream GetDataToSignRequestStreamP) returns (GetDataToSignResultP){}
 
   //PDFIUM_Text

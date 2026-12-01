@@ -20,7 +20,7 @@ public final class Setting_Api {
 
     public static IronPdfEngineConnection connectionMode = IronPdfEngineConnection.configure().withOfficialCloud();
 
-    public static final String IRON_PDF_ENGINE_VERSION = "2026.11.1";
+    public static final String IRON_PDF_ENGINE_VERSION = "2026.12.1";
 
     public static int ironPdfEngineTimeout = 120;
 

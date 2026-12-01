@@ -3,6 +3,9 @@ package com.ironsoftware.ironpdf.annotation;
 import com.ironsoftware.ironpdf.internal.staticapi.Annotation_Api;
 import com.ironsoftware.ironpdf.internal.staticapi.InternalPdfDocument;
 
+import java.awt.geom.Point2D;
+import java.util.List;
+
 /**
  * Class used to add annotations to a {@link com.ironsoftware.ironpdf.PdfDocument}.
  * <p> See: {@link com.ironsoftware.ironpdf.PdfDocument#getAnnotation()} </p>
@@ -75,6 +78,71 @@ public class AnnotationManager {
     public int getAnnotationCount(int pageIndex) {
         return Annotation_Api.getAnnotationCount(internalPdfDocument,
                 pageIndex);
+    }
+
+    /**
+     * Adds a freehand ink annotation (for example a hand-drawn signature or mark) to a page, with the default
+     * color, a stroke width of 1 and visible. See {@link #addInkAnnotation(int, List, InkAnnotationOptions)}.
+     *
+     * @param pageIndex zero-based index of the page on which the annotation is placed
+     * @param strokes   one or more strokes, each a list of points in page user-space coordinates
+     * @return the new number of annotations on the page
+     */
+    public int addInkAnnotation(int pageIndex, List<? extends List<? extends Point2D>> strokes) {
+        return addInkAnnotation(pageIndex, strokes, null);
+    }
+
+    /**
+     * Adds a freehand ink annotation (for example a hand-drawn signature or mark) to a page from one or more
+     * strokes. The strokes are drawn as a visible appearance.
+     *
+     * <p>The bounding rectangle is computed from the stroke points. The new annotation is the last annotation on
+     * the page, so its annotation index is the returned count minus 1. Points are sent as 32-bit floats.</p>
+     *
+     * <p>Mirrors {@code IronPdf.PdfDocument.AddInkAnnotation} on the C# side.</p>
+     *
+     * <pre>{@code
+     * List<List<Point2D.Float>> strokes = Collections.singletonList(Arrays.asList(
+     *         new Point2D.Float(100, 100), new Point2D.Float(120, 140), new Point2D.Float(140, 100)));
+     * int count = pdf.getAnnotation().addInkAnnotation(0, strokes, options);
+     * List<List<Point2D.Float>> read = pdf.getAnnotation().getInkAnnotationStrokes(0, count - 1);
+     * }</pre>
+     *
+     * @param pageIndex zero-based index of the page on which the annotation is placed
+     * @param strokes   one or more strokes, each a list of points in page user-space coordinates (origin at the
+     *                  bottom-left of the page)
+     * @param options   color, stroke width and visibility, or {@code null} for the defaults
+     * @return the new number of annotations on the page
+     * @throws IllegalArgumentException when {@code pageIndex} is negative, when {@code strokes} is null or empty,
+     *                                  has a null or empty stroke, or has a coordinate that is not a finite number
+     *                                  within +/-1,000,000,000, or when the stroke width is NaN or above
+     *                                  1,000,000,000
+     */
+    public int addInkAnnotation(int pageIndex, List<? extends List<? extends Point2D>> strokes,
+                                InkAnnotationOptions options) {
+        return Annotation_Api.addInkAnnotation(internalPdfDocument, pageIndex, strokes, options);
+    }
+
+    /**
+     * Number of strokes on an ink annotation.
+     *
+     * @param pageIndex       zero-based index of the page that holds the annotation
+     * @param annotationIndex zero-based index of the annotation on the page
+     * @return the number of strokes
+     */
+    public int getInkAnnotationStrokeCount(int pageIndex, int annotationIndex) {
+        return Annotation_Api.getInkAnnotationStrokeCount(internalPdfDocument, pageIndex, annotationIndex);
+    }
+
+    /**
+     * The points of every stroke on an ink annotation, in page user-space coordinates.
+     *
+     * @param pageIndex       zero-based index of the page that holds the annotation
+     * @param annotationIndex zero-based index of the annotation on the page
+     * @return the strokes
+     */
+    public List<List<Point2D.Float>> getInkAnnotationStrokes(int pageIndex, int annotationIndex) {
+        return Annotation_Api.getInkAnnotationStrokes(internalPdfDocument, pageIndex, annotationIndex);
     }
 
 

@@ -2,6 +2,7 @@ package com.ironsoftware.ironpdf.internal.staticapi;
 
 
 import com.google.protobuf.ByteString;
+import com.ironsoftware.ironpdf.NaturalLanguages;
 import com.ironsoftware.ironpdf.PdfDocument;
 import com.ironsoftware.ironpdf.edit.ChangeTrackingModes;
 import com.ironsoftware.ironpdf.internal.proto.*;
@@ -383,9 +384,81 @@ public final class PdfDocument_Api {
 
         EmptyResultP res = client.GetBlockingStub("toPdfUA").pdfiumConvertToPdfUA(req.build());
 
-        Utils_Util.handleEmptyResult(res);
+        try {
+            Utils_Util.handleEmptyResult(res);
+        } catch (Exception_RemoteException e) {
+            throw explainNaturalLanguageFailure(e, naturalLanguages);
+        }
 
         return internalPdfDocument;
+    }
+
+    /**
+     * Converts to PDF/UA, writing a BCP-47 language tag (sent in lang_tag, which IronPdfEngine prefers over lang)
+     * as the catalog /Lang entry.
+     */
+    public static InternalPdfDocument toPdfUA(InternalPdfDocument internalPdfDocument, String languageTag, PdfUAVersions pdfUaVersion) {
+        String tag = LanguageTagValidator.validate(languageTag);
+        RpcClient client = Access.ensureConnection();
+
+        PdfiumConvertToPdfUARequestP.Builder req = PdfiumConvertToPdfUARequestP.newBuilder();
+        req.setDocument(internalPdfDocument.remoteDocument);
+        req.setLangTag(tag);
+        req.setPdfUaVersion(pdfUaVersion.getValue());
+
+        EmptyResultP res = client.GetBlockingStub("toPdfUA").pdfiumConvertToPdfUA(req.build());
+
+        try {
+            Utils_Util.handleEmptyResult(res);
+        } catch (Exception_RemoteException e) {
+            throw explainLanguageTagFailure(e);
+        }
+
+        return internalPdfDocument;
+    }
+
+    /** The first IronPdfEngine with PDF/UA language tags and the NaturalLanguages values from 260 on. */
+    static final String LANGUAGE_SUPPORT_ENGINE_VERSION = "2026.12.1";
+
+    /** The first NaturalLanguages value added with language tag support (PDF-2312). */
+    static final int FIRST_ADDED_NATURAL_LANGUAGE = 260;
+
+    /**
+     * An IronPdfEngine without language tag support ignores lang_tag, reads lang as 0 and fails looking it up,
+     * which surfaces as "The given key '0' was not present in the dictionary". Say what actually went wrong,
+     * keeping the engine's error as the cause. Any other failure is returned unchanged.
+     */
+    static RuntimeException explainLanguageTagFailure(Exception_RemoteException e) {
+        String message = e.getMessage();
+        if (message != null && message.contains("'0'") && message.contains("dictionary")) {
+            return new IllegalStateException("This IronPdfEngine does not support PDF/UA language tags. They need "
+                    + "IronPdfEngine " + LANGUAGE_SUPPORT_ENGINE_VERSION + " or later. Update IronPdfEngine, or pass "
+                    + "a NaturalLanguages value instead.", e);
+        }
+        return e;
+    }
+
+    /**
+     * An IronPdfEngine older than {@link #LANGUAGE_SUPPORT_ENGINE_VERSION} has no entry for the NaturalLanguages
+     * values added with it, and fails with "The given key 'N' was not present in the dictionary". Say which
+     * value and which engine version it needs, keeping the engine's error as the cause. Any other failure, and
+     * any failure for an older value, is returned unchanged.
+     */
+    static RuntimeException explainNaturalLanguageFailure(Exception_RemoteException e, int naturalLanguage) {
+        String message = e.getMessage();
+        if (naturalLanguage >= FIRST_ADDED_NATURAL_LANGUAGE && message != null
+                && message.contains("'" + naturalLanguage + "'") && message.contains("dictionary")) {
+            String name = String.valueOf(naturalLanguage);
+            for (NaturalLanguages member : NaturalLanguages.values()) {
+                if (member.getValue() == naturalLanguage) {
+                    name = "NaturalLanguages." + member.name();
+                    break;
+                }
+            }
+            return new IllegalStateException("This IronPdfEngine does not support " + name + ". It needs "
+                    + "IronPdfEngine " + LANGUAGE_SUPPORT_ENGINE_VERSION + " or later. Update IronPdfEngine.", e);
+        }
+        return e;
     }
 
     /**
@@ -411,9 +484,47 @@ public final class PdfDocument_Api {
         EmptyResultP res = client.GetBlockingStub("toPdfUAForScreenReader").pdfiumConvertToPdfUAForScreenReader(
                 buildScreenReaderRequest(internalPdfDocument.remoteDocument, html, naturalLanguages));
 
-        Utils_Util.handleEmptyResult(res);
+        try {
+            Utils_Util.handleEmptyResult(res);
+        } catch (Exception_RemoteException e) {
+            throw explainNaturalLanguageFailure(e, naturalLanguages);
+        }
 
         return internalPdfDocument;
+    }
+
+    /**
+     * Screen-reader PDF/UA conversion writing a BCP-47 language tag (sent in lang_tag, which IronPdfEngine
+     * prefers over lang) as the catalog /Lang entry.
+     */
+    public static InternalPdfDocument toPdfUAForScreenReader(InternalPdfDocument internalPdfDocument, String html, String languageTag) {
+        String tag = LanguageTagValidator.validate(languageTag);
+        RpcClient client = Access.ensureConnection();
+
+        EmptyResultP res = client.GetBlockingStub("toPdfUAForScreenReader").pdfiumConvertToPdfUAForScreenReader(
+                buildScreenReaderRequest(internalPdfDocument.remoteDocument, html, tag));
+
+        try {
+            Utils_Util.handleEmptyResult(res);
+        } catch (Exception_RemoteException e) {
+            throw explainLanguageTagFailure(e);
+        }
+
+        return internalPdfDocument;
+    }
+
+    /**
+     * The screen-reader PDF/UA request for a BCP-47 language tag. Java has no port of HtmlStructTreeDOM, so it
+     * sends the source HTML and sets html_dom_is_raw_html; the engine then builds the structure-tree DOM itself
+     * (PDF-2302).
+     */
+    static PdfiumConvertToPdfUAForScreenReaderRequestP buildScreenReaderRequest(PdfDocumentP document, String html, String languageTag) {
+        return PdfiumConvertToPdfUAForScreenReaderRequestP.newBuilder()
+                .setDocument(document)
+                .setHtmlDom(html)
+                .setHtmlDomIsRawHtml(true)
+                .setLangTag(languageTag)
+                .build();
     }
 
     public static InternalPdfDocument setImageAltText(InternalPdfDocument internalPdfDocument, int pageIndex,

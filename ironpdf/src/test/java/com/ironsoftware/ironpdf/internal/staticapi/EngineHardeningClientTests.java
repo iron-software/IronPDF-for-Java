@@ -634,7 +634,7 @@ public class EngineHardeningClientTests {
 
     /**
      * Starts the fake engine. With {@code tls}, the fake engine serves gRPC over TLS with the self-signed
-     * test certificate (SAN localhost and 127.0.0.1), as IronPdfEngine 2026.11 does with
+     * test certificate (SAN localhost and 127.0.0.1), as IronPdfEngine 2026.12 does with
      * {@code IRONPDF_ENGINE_TLS_CERT_PATH}. This overload does not create a client channel.
      *
      * <p>The files in {@code src/test/resources/tls} are for tests only. They have no other use.

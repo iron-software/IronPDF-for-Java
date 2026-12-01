@@ -39,11 +39,21 @@ message PdfiumPdfLinkAnnotationP {
   optional string dest = 2;    
 }
 
+message PdfiumPdfInkAnnotationP {
+  PdfiumPdfAnnotationP annotation = 1;
+}
+
+message PdfiumPdfUnknownAnnotationP {
+  PdfiumPdfAnnotationP annotation = 1;
+}
+
 message PdfiumWrappedPdfAnnotationP {
   oneof annotations {
     PdfiumPdfTextAnnotationP text = 2;
     PdfiumPdfFreeTextAnnotationP freetext = 3;
     PdfiumPdfLinkAnnotationP link = 4;  
+    PdfiumPdfInkAnnotationP ink = 5;
+    PdfiumPdfUnknownAnnotationP unknown = 6;
   }  
 }
 
@@ -117,4 +127,36 @@ message PdfiumAddLinkAnnotationRequestP {
   Rectangle rectangle = 5;
   optional string color_code = 6;
   optional bool Hidden = 7;
+}
+
+message PdfiumInkPointP {
+  // float, not double: matches IronSoftware.Drawing.PointF (the client-side stroke point
+  // type) exactly, avoiding a pointless widen-on-write / narrow-on-read round trip and
+  // halving wire size per point.
+  float x = 1;
+  float y = 2;
+}
+
+message PdfiumInkStrokeP {
+  repeated PdfiumInkPointP points = 1;
+}
+
+message PdfiumAddInkAnnotationRequestP {
+  PdfDocumentP document = 1;
+  int32 page_index = 2;
+  repeated PdfiumInkStrokeP strokes = 3;
+  optional string color_code = 4;
+  float stroke_width = 5;
+  optional bool Hidden = 6;
+}
+
+message PdfiumInkStrokesP {
+  repeated PdfiumInkStrokeP strokes = 1;
+}
+
+message PdfiumGetInkAnnotationStrokesResultP {
+  oneof result_or_exception {
+    PdfiumInkStrokesP result = 1;
+    RemoteExceptionP exception = 2;
+  }
 }

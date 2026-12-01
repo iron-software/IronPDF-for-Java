@@ -16,6 +16,10 @@ Software Engineers to create, edit and extract PDF content in projects in Java.
 
 ## Using IronPDF
 
+### Supported Java versions
+
+IronPDF for Java runs on Java 8 and later. Run it on a supported JDK that still gets security updates (for example a current Eclipse Temurin 17 or 21 release), and keep it patched. Do not use end-of-life JDKs such as Java 18. In Docker, use a maintained image such as `eclipse-temurin:21-jre-noble` instead of the deprecated `openjdk` images. The packages IronPDF needs depend on the Linux distro of the image, so pin the distro in the tag (for example `-noble`) and install the packages for that distro. See [ironpdf-docker-example](ironpdf-docker-example/README.md).
+
 ### Define IronPDF as a Java Dependency
 
 To define IronPDF as a dependency, please add the following excerpt to your pom.xml:
@@ -44,6 +48,36 @@ This is another example which demonstrates URL to PDF:
 ```java 
 PdfDocument pdfDocument = PdfDocument.renderUrlAsPdf("https://ironpdf.com/java");
         pdfDocument.saveAs(Paths.get("url_saved.pdf"));
+```
+
+Ink (freehand) annotation. Each stroke is a list of points in PDF coordinates (origin at the bottom-left of the page):
+
+```java
+List<List<Point2D.Float>> strokes = Collections.singletonList(Arrays.asList(
+        new Point2D.Float(100, 100), new Point2D.Float(120, 140), new Point2D.Float(140, 100)));
+InkAnnotationOptions options = new InkAnnotationOptions();
+options.setColorCode("#800000FF"); // #AARRGGBB: AA is the opacity
+options.setStrokeWidth(2);
+int count = pdfDocument.getAnnotation().addInkAnnotation(0, strokes, options);
+List<List<Point2D.Float>> read = pdfDocument.getAnnotation().getInkAnnotationStrokes(0, count - 1);
+```
+
+JavaScript console messages of the rendered page. IronPdfEngine sends them with the render result, so the listener runs after the render finishes:
+
+```java
+ChromePdfRenderOptions renderOptions = new ChromePdfRenderOptions();
+renderOptions.setJavascriptMessageListener(message -> System.out.println(message));
+PdfDocument pdf = PdfDocument.renderHtmlAsPdf(html, renderOptions);
+```
+
+Timestamp server that requires a login. Use an `https://` URL: over `http://` the password travels in clear text, and IronPDF logs a warning:
+
+```java
+Signature signature = new Signature("cert.pfx", "password");
+signature.setTimeStampUrl("https://tsa.example.com");
+signature.setTimeStampUsername("user");
+signature.setTimeStampPassword("password");
+pdf.getSignature().SignPdfWithSignature(signature);
 ```
 
 ### Settings
@@ -136,13 +170,13 @@ pdf.saveAs("output.pdf");
 > you and IronPDF cannot rebuild it once shut down, so you are responsible for
 > its lifecycle. `isEngineActive()` and `startEngine()` work in all modes.
 
-### IronPdfEngine security settings (IronPdfEngine 2026.11 and later)
+### IronPdfEngine security settings (IronPdfEngine 2026.12 and later)
 
-IronPdfEngine 2026.11 adds security settings. Most of them are opt-in, but IronPDF for Java 2026.11.1 changes three defaults: `TARGET` and `OFFICIAL_CLOUD` now check the TLS certificate (see "Certificate errors after upgrading"), the engine download is checked against a SHA-256 (see "Engine download is verified"), and remote engines (not a subprocess, and not `withHostPort` to `127.0.0.1`, `localhost` or `::1`) receive the HTML content of `renderHtmlFileAsPdf` instead of a file path. All other settings keep the current behaviour until you configure them.
+IronPdfEngine 2026.12 adds security settings. Most of them are opt-in. IronPDF for Java 2026.11.1 already changed three client defaults: `TARGET` and `OFFICIAL_CLOUD` now check the TLS certificate (see "Certificate errors after upgrading"), the engine download is checked against a SHA-256 (see "Engine download is verified"), and remote engines (not a subprocess, and not `withHostPort` to `127.0.0.1`, `localhost` or `::1`) receive the HTML content of `renderHtmlFileAsPdf` instead of a file path. All other settings keep the current behaviour until you configure them.
 
-**Local subprocess.** IronPDF for Java starts the subprocess with `host=127.0.0.1` and connects to `127.0.0.1`. IronPdfEngine 2026.11 and later apply this setting and listen only on the loopback address. Other machines cannot connect to the subprocess. Earlier engines ignore the setting and listen on all interfaces.
+**Local subprocess.** IronPDF for Java starts the subprocess with `host=127.0.0.1` and connects to `127.0.0.1`. IronPdfEngine 2026.12 and later apply this setting and listen only on the loopback address. Other machines cannot connect to the subprocess. Earlier engines ignore the setting and listen on all interfaces.
 
-**License key of the subprocess.** IronPDF for Java does not put the license key on the command line of the subprocess. The command line is visible in the process list and in the engine start-up log. IronPDF gives the key to the subprocess in the environment variable `IRONPDF_ENGINE_LICENSE_KEY`. IronPdfEngine 2026.11 and later read this variable at start-up. For all engines, IronPDF also sends the key to the engine after it connects. When you set no license key, IronPDF does not change an `IRONPDF_ENGINE_LICENSE_KEY` value that the subprocess inherits from your JVM environment.
+**License key of the subprocess.** IronPDF for Java does not put the license key on the command line of the subprocess. The command line is visible in the process list and in the engine start-up log. IronPDF gives the key to the subprocess in the environment variable `IRONPDF_ENGINE_LICENSE_KEY`. IronPdfEngine 2026.12 and later read this variable at start-up. For all engines, IronPDF also sends the key to the engine after it connects. When you set no license key, IronPDF does not change an `IRONPDF_ENGINE_LICENSE_KEY` value that the subprocess inherits from your JVM environment.
 
 **Authentication token (opt-in).** An IronPdfEngine that has the environment variable `IRONPDF_ENGINE_AUTH_TOKEN` accepts only calls that send `authorization: Bearer <token>`. To send the token, use `withAuthToken`:
 
@@ -156,7 +190,7 @@ Settings.setConnectionMode(IronPdfEngineConnection.configure()
 - In `SUBPROCESS` mode, IronPDF also gives the token to the subprocess in its environment (not on the command line). If two applications share one engine on the same port, give them the same token.
 - In `SUBPROCESS` mode without `withAuthToken`, IronPDF removes an `IRONPDF_ENGINE_AUTH_TOKEN` value that the subprocess inherits from your JVM environment. IronPDF does not send a token in this case, so the engine must not require one.
 - In `CUSTOM` mode, you can add the header with your own `ClientInterceptor` instead. Do not do both.
-- IronPDF does not write the token to the log. Engines before 2026.11 ignore the header.
+- IronPDF does not write the token to the log. Engines before 2026.12 ignore the header.
 
 **Encryption (TLS, opt-in).** An IronPdfEngine that has the environment variable `IRONPDF_ENGINE_TLS_CERT_PATH` serves gRPC over TLS on the same port. Without TLS, the token and the documents go over the network as plain text. To connect with TLS, use one of these methods:
 
@@ -190,7 +224,7 @@ Settings.setConnectionMode(IronPdfEngineConnection.configure()
 
 **Render an HTML file with IronPdfEngine in Docker or on a remote server.** `renderHtmlFileAsPdf` sends only the content of the HTML file. The engine does not receive the CSS, image, font or script files that the page references with relative paths. If the page uses local files, put the HTML file and its files in a .zip and use `renderZipAsPdf`. Keep the same relative paths in the zip. When the client starts IronPdfEngine on the same machine (the default), `renderHtmlFileAsPdf` reads the page and its local files as before.
 
-This applies to `Settings.useIronPdfEngineDocker` and to the `HOST_PORT`, `TARGET`, `OFFICIAL_CLOUD` and `CUSTOM` connection modes. From version 2026.11, the IronPdfEngine Docker image sets `IRONPDF_ENGINE_ALLOW_LOCAL_FILE_ACCESS=false` by default. To let the image read files by path again, start it with `-e IRONPDF_ENGINE_ALLOW_LOCAL_FILE_ACCESS=true`.
+This applies to `Settings.useIronPdfEngineDocker` and to the `HOST_PORT`, `TARGET`, `OFFICIAL_CLOUD` and `CUSTOM` connection modes. From version 2026.12, the IronPdfEngine Docker image sets `IRONPDF_ENGINE_ALLOW_LOCAL_FILE_ACCESS=false` by default. To let the image read files by path again, start it with `-e IRONPDF_ENGINE_ALLOW_LOCAL_FILE_ACCESS=true`.
 
 **HTML files by path (subprocess).** In `SUBPROCESS` mode, IronPDF does not change `IRONPDF_ENGINE_ALLOW_LOCAL_FILE_ACCESS`. The subprocess reads files by path, as before. If you set `IRONPDF_ENGINE_ALLOW_LOCAL_FILE_ACCESS=false` yourself, the engine refuses to read an HTML file by path. `renderHtmlFileAsPdf` then reads the file in your application and sends the HTML content, as the .NET client does. Relative links (CSS, images) in that file do not resolve against the file folder in this case. If the file needs local assets, use `renderZipAsPdf`.
 

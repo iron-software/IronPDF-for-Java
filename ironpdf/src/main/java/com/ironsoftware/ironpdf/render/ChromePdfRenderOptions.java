@@ -2,6 +2,8 @@ package com.ironsoftware.ironpdf.render;
 
 import com.ironsoftware.ironpdf.internal.staticapi.Render_Api;
 
+import java.util.function.Consumer;
+
 /**
  * Html To PDF output options for {@link Render_Api}. Specify options such as Paper-Size, DPI,
  * and other Chromium specific browser setup options.
@@ -108,6 +110,11 @@ public class ChromePdfRenderOptions implements Cloneable {
      * When true, the table-of-contents title is also listed as the first TOC entry.
      */
     private boolean tableOfContentsIncludesTitleEntry = false;
+
+    /**
+     * Receives the JavaScript console messages of the rendered page, or {@code null}.
+     */
+    private Consumer<String> javascriptMessageListener = null;
 
     /**
      * If true, auto-generate PDF outline (bookmarks) from the HTML heading structure.
@@ -788,6 +795,34 @@ public class ChromePdfRenderOptions implements Cloneable {
      */
     public void setTableOfContentsIncludesTitleEntry(boolean value) {
         tableOfContentsIncludesTitleEntry = value;
+    }
+
+    /**
+     * Gets the listener that receives the JavaScript console messages of the rendered page.
+     *
+     * @return the listener, or {@code null} (the default)
+     */
+    public Consumer<String> getJavascriptMessageListener() {
+        return javascriptMessageListener;
+    }
+
+    /**
+     * Sets a listener that receives the JavaScript console messages (for example {@code console.log}
+     * output and errors) of the page being rendered.
+     *
+     * <p>IronPdfEngine collects the messages while the page runs and returns them with the result, so the
+     * listener is called on the calling thread after the render finishes, in the order Chrome emitted them.
+     * It is also called when the render fails. The engine keeps at most 1000 messages, 32 KB each and 1 MB
+     * in total, then adds one message that says the rest were dropped. An exception thrown by the listener
+     * is logged and does not change the render result.</p>
+     *
+     * <p>Applies to HTML, HTML file, URL and zip renders, not to HTML headers and footers. Needs
+     * IronPdfEngine 2026.12 or later; an older engine sends no messages.</p>
+     *
+     * @param listener the listener, or {@code null} to collect no messages
+     */
+    public void setJavascriptMessageListener(Consumer<String> listener) {
+        javascriptMessageListener = listener;
     }
 
     /**

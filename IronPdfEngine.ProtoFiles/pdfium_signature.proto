@@ -44,6 +44,29 @@ message PdfiumSignRequestStreamP {
     // behavior of creating a new signature field; a whitespace-only name is treated the same way (the
     // client normalizes it to unset rather than sending it as an error).
     optional string signature_field_name = 18;
+    // PDF-1822: the signature is computed by the client process, which holds the key: a certificate key that may be
+    // non-exportable (smart card, CAC/PIV, TPM, HSM), an external signature provider, or a deferred signature. When
+    // true, no certificate_file_bytes_chunk is sent and password is unused; signer_certificate_chain carries the
+    // DER-encoded public certificates (signing certificate first) so the engine can reserve a placeholder sized for
+    // the key. The engine never signs it: the client signs the bytes Pdfium_GetBinaryData returns.
+    // Every other field keeps its meaning. time_stamp_url is still read: the engine fetches one token to size the
+    // placeholder, and the client fetches the token it embeds. signature_hash_algorithm and timestamp_hash_algorithm
+    // are read for the placeholder; the client's own settings determine the final signature.
+    // signer_certificate_chain must contain at least the signing certificate, and every entry must be a DER-encoded
+    // X.509 certificate; the engine rejects anything else with an error. signer_certificate_chain is ignored unless
+    // client_side_signing is true (the engine then signs with the certificate_file_bytes_chunk key as before).
+    // An engine built before PDF-1822 ignores these fields and fails while loading the absent certificate bytes
+    // ("Array may not be empty or null"). The .NET client reports that as an engine version mismatch when the
+    // handshake saw one. Client and engine must be upgraded together.
+    // This is the signing path for PdfSignature; Get_Data_To_Sign remains the separate path for IHsmSigner signers.
+    optional bool client_side_signing = 19;
+    repeated bytes signer_certificate_chain = 20;
+    // HTTP Basic credentials for the TSA at time_stamp_url. The password is read only when the
+    // user name is present and not blank; the client normalizes an empty or whitespace-only user
+    // name to unset. With a user name and no password, an empty password is sent. An engine
+    // without these fields requests the timestamp without them.
+    optional string time_stamp_username = 21;
+    optional string time_stamp_password = 22;
   }
 }
 

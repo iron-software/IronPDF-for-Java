@@ -153,6 +153,11 @@ message ChromePdfRenderOptionsP {
   optional string table_of_contents_title = 44;
   // When true, the table-of-contents title is also listed as the first TOC entry (see ChromePdfRenderOptions.TableOfContentsIncludesTitleEntry)
   optional bool table_of_contents_includes_title_entry = 45;
+  // When true, the engine collects the page's JavaScript console messages and returns them in
+  // PdfDocumentResultP.javascript_messages (set when ChromePdfRenderOptions.JavascriptMessageListener is attached).
+  // Only honoured by the Chrome render RPCs that return PdfDocumentResultP (Chrome_Render_FromHtml, _FromZipFile,
+  // _FromUri, _RtfToPdf, _FromHtmlFile); ignored elsewhere, e.g. Chrome_HeaderFooter_AddHtmlHeaderFooter.
+  optional bool capture_javascript_messages = 46;
 }
 
 message ChromeCefRenderSettingsP {
@@ -186,7 +191,6 @@ message ChromeCefRenderSettingsP {
   optional bool EnableGrayScale = 28;
   optional RenderOptionWaitForP WaitFor = 29;
 }
-// NOTE 3/9/23: implement javascript callback for gRPC
 message ChromeCefBrowserSettingsP {
   optional bool enable_javascript = 1;
   optional string password = 2;

@@ -28,7 +28,7 @@ public final class Render_Api {
     static final Logger logger = LoggerFactory.getLogger(Render_Api.class);
 
     /**
-     * Text in the error that IronPdfEngine 2026.11 and later return when the engine refuses
+     * Text in the error that IronPdfEngine 2026.12 and later return when the engine refuses
      * to read a local file by path.
      */
     static final String LOCAL_FILE_ACCESS_DISABLED_MARKER = "allow_local_file_access=false";
@@ -153,7 +153,7 @@ public final class Render_Api {
      *       or if no local IronPdfEngine process runs,
      *       this method sends only the HTML content. It does not send the path.</li>
      *   <li>Otherwise, this method sends the path. If IronPdfEngine returns an error, this method sends
-     *       the HTML content. IronPdfEngine 2026.11 and later return an error that contains
+     *       the HTML content. IronPdfEngine 2026.12 and later return an error that contains
      *       {@value #LOCAL_FILE_ACCESS_DISABLED_MARKER} when the engine operator disabled local file access.</li>
      * </ul>
      *
@@ -208,7 +208,11 @@ public final class Render_Api {
 
             Utils_Util.waitAndCheck(finishLatch, resultChunks);
 
-            return Utils_Util.handlePdfDocumentChunks(resultChunks);
+            InternalPdfDocument document = Utils_Util.handlePdfDocumentChunks(resultChunks);
+            // Only on success: a failed path render falls back to renderHtmlAsPdf below, which reports the
+            // messages of its own render. dispatchJavascriptMessages never throws, so it cannot trigger the fallback.
+            dispatchJavascriptMessages(resultChunks, renderOptions);
+            return document;
         } catch(Exception ex) {
             if (ex.getMessage() != null && ex.getMessage().contains(LOCAL_FILE_ACCESS_DISABLED_MARKER)) {
                 logger.info("IronPdfEngine does not render HTML files by path ("
@@ -272,7 +276,39 @@ public final class Render_Api {
 
         Utils_Util.waitAndCheck(finishLatch, resultChunks);
 
+        dispatchJavascriptMessages(resultChunks, renderOptions);
         return Utils_Util.handlePdfDocumentChunks(resultChunks);
+    }
+
+    /**
+     * Replays the JavaScript console messages that IronPdfEngine collected during a render into
+     * {@link ChromePdfRenderOptions#getJavascriptMessageListener()}. Called for a failed render too. An exception
+     * thrown by the listener is logged and not rethrown, as in the .NET client, so the engine's result (or its
+     * error) stays the one the caller sees. Each message gets its own call, so one failing call does not drop the
+     * messages after it. Only the first failure of a render is logged, so a listener that always throws does not
+     * fill the log.
+     *
+     * @param results       the render results.
+     * @param renderOptions the rendering options, or {@code null}.
+     */
+    static void dispatchJavascriptMessages(List<PdfDocumentResultP> results, ChromePdfRenderOptions renderOptions) {
+        if (renderOptions == null || renderOptions.getJavascriptMessageListener() == null || results == null) {
+            return;
+        }
+        boolean failureLogged = false;
+        for (PdfDocumentResultP result : results) {
+            for (String message : result.getJavascriptMessagesList()) {
+                try {
+                    renderOptions.getJavascriptMessageListener().accept(message);
+                } catch (RuntimeException e) {
+                    if (!failureLogged) {
+                        failureLogged = true;
+                        logger.warn("The JavaScript message listener threw while reporting render messages: "
+                                + e.getMessage());
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -342,6 +378,7 @@ public final class Render_Api {
 
         PdfDocumentResultP res = client.GetBlockingStub("renderUrlAsPdf").chromeRenderFromUri(request.build());
 
+        dispatchJavascriptMessages(java.util.Collections.singletonList(res), renderOptions);
         return Utils_Util.handlePdfDocumentResult(res);
     }
 
@@ -491,6 +528,7 @@ public final class Render_Api {
 
         Utils_Util.waitAndCheck(finishLatch, resultChunks);
 
+        dispatchJavascriptMessages(resultChunks, renderOptions);
         return Utils_Util.handlePdfDocumentChunks(resultChunks);
     }
 }
