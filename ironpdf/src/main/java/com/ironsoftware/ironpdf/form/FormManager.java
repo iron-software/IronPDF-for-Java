@@ -146,7 +146,9 @@ public class FormManager {
      * fills contains non-ASCII characters.
      * </p>
      * <p>
-     * <b>Known limitation (engine 2026.11.1).</b> Fields that define no default appearance ({@code /DA}), as in forms rendered from HTML, are not yet bound to this font, so a non-ASCII fill on them still embeds the Tahoma/Arial fallback and enlarges the file. This is fixed in the next engine release.
+     * Fields that define no default appearance ({@code /DA}), as in forms rendered from HTML, are also bound to
+     * this font (IronPdfEngine 2026.12 and later; with 2026.11 a non-ASCII fill on them still embedded the
+     * Tahoma/Arial fallback).
      * </p>
      * <p>
      * <b>One form font per document.</b> The form font applies to the whole document, so this

@@ -129,6 +129,13 @@ public final class Signature_Api {
         if (signature.getTimeStampUrl() != null) {
             info.setTimeStampUrl(signature.getTimeStampUrl());
         }
+        String[] timeStampCredentials = Signature_Converter.timeStampCredentials(signature);
+        if (timeStampCredentials != null) {
+            info.setTimeStampUsername(timeStampCredentials[0]);
+            info.setTimeStampPassword(timeStampCredentials[1]);
+            // The engine calls the timestamp server, so repeat its plain-HTTP warning in this process too.
+            Signature_Converter.warnIfTimeStampCredentialsInsecure(signature.getTimeStampUrl());
+        }
 
         final CountDownLatch finishLatch = new CountDownLatch(1);
         ArrayList<PdfiumSignResultP> resultChunks = new ArrayList<>();

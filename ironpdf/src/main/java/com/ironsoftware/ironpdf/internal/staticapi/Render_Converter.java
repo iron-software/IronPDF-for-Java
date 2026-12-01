@@ -91,6 +91,11 @@ final class Render_Converter {
         }
         proto.setTableOfContentsIncludesTitleEntry(Options.isTableOfContentsIncludesTitleEntry());
 
+        // A listener cannot cross gRPC, so ask the engine to collect the console messages instead.
+        if (Options.getJavascriptMessageListener() != null) {
+            proto.setCaptureJavascriptMessages(true);
+        }
+
         // Auto-bookmark generation from HTML headings (optional proto fields).
         // Only emit when explicitly enabled so existing engine defaults remain untouched.
         if (Options.isAutoBookmarksFromHeadings()) {

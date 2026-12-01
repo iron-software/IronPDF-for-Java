@@ -47,6 +47,7 @@ import com.ironsoftware.ironpdf.internal.staticapi.HeaderFooter_Api;
 import com.ironsoftware.ironpdf.internal.staticapi.Linearize_Api;
 import com.ironsoftware.ironpdf.internal.staticapi.Image_Api;
 import com.ironsoftware.ironpdf.internal.staticapi.InternalPdfDocument;
+import com.ironsoftware.ironpdf.internal.staticapi.LanguageTagValidator;
 import com.ironsoftware.ironpdf.internal.staticapi.Page_Api;
 import com.ironsoftware.ironpdf.internal.staticapi.PdfDocument_Api;
 import com.ironsoftware.ironpdf.internal.staticapi.Print_Api;
@@ -2747,6 +2748,55 @@ public class PdfDocument implements Printable, AutoCloseable {
     }
 
     /**
+     * Save the current document into the specified PDF/UA standard format (PDF/UA-1), tagging it with any
+     * BCP-47 language tag. Use this when the language, or the exact language-region form you need, has no
+     * {@link NaturalLanguages} member.
+     * <p>Language tags need an IronPdfEngine that supports them; an older engine fails the call with an
+     * {@link IllegalStateException} that says so.</p>
+     * @param filePath the file path
+     * @param languageTag BCP-47 language tag written as the catalog /Lang, such as "nb-NO", "pl" or "zh-Hant-TW"
+     * @return A {@link PdfDocument}
+     * @throws IOException the io exception
+     * @throws IllegalArgumentException when the tag is null, empty or not a well-formed BCP-47 tag
+     */
+    public PdfDocument saveAsPdfUA(String filePath, String languageTag) throws IOException {
+        return convertToPdfUA(languageTag).saveAs(filePath);
+    }
+
+    /**
+     * Convert the current document into the specified PDF/UA standard format (defaults to PDF/UA-1), tagging it
+     * with any BCP-47 language tag. Use this when the language, or the exact language-region form you need, has
+     * no {@link NaturalLanguages} member.
+     * <p>Language tags need an IronPdfEngine that supports them; an older engine fails the call with an
+     * {@link IllegalStateException} that says so.</p>
+     * @param languageTag BCP-47 language tag written as the catalog /Lang, such as "nb-NO", "pl" or "zh-Hant-TW"
+     * @return A {@link PdfDocument}
+     * @throws IOException the io exception
+     * @throws IllegalArgumentException when the tag is null, empty or not a well-formed BCP-47 tag
+     */
+    public PdfDocument convertToPdfUA(String languageTag) throws IOException {
+        return convertToPdfUA(languageTag, PdfUAVersions.PdfUA1);
+    }
+
+    /**
+     * Convert the current document into the specified PDF/UA standard format, tagging it with any BCP-47
+     * language tag. The tag must be well-formed (RFC 5646) but is not checked against the IANA registry.
+     * A document that already declares a /Lang keeps it; the tag is only written when there is none, as with the
+     * {@link NaturalLanguages} overload.
+     * <p>Language tags need an IronPdfEngine that supports them; an older engine fails the call with an
+     * {@link IllegalStateException} that says so.</p>
+     * @param languageTag BCP-47 language tag written as the catalog /Lang, such as "nb-NO", "pl" or "zh-Hant-TW"
+     * @param pdfUaVersion PDF/UA standard version
+     * @return A {@link PdfDocument}
+     * @throws IOException the io exception
+     * @throws IllegalArgumentException when the tag is null, empty or not a well-formed BCP-47 tag
+     */
+    public PdfDocument convertToPdfUA(String languageTag, PdfUAVersions pdfUaVersion) throws IOException {
+        PdfDocument_Api.toPdfUA(internalPdfDocument, languageTag, pdfUaVersion);
+        return this;
+    }
+
+    /**
      * Sets (or overwrites) the accessibility alternate text on a single image in this PDF. The image
      * is tagged immediately with a Figure structure element carrying the alternate text, so the tag
      * is present as soon as this call returns. A later {@link #convertToPdfUA(NaturalLanguages)}
@@ -2793,9 +2843,8 @@ public class PdfDocument implements Printable, AutoCloseable {
      * @return A {@link PdfDocument} in PDF/UA format
      */
     public static PdfDocument renderHtmlAsPdfUA(String html, NaturalLanguages naturalLanguages) {
-        PdfDocument pdf = renderHtmlAsPdf(html);
-        PdfDocument_Api.toPdfUAForScreenReader(pdf.internalPdfDocument, html, naturalLanguages.getValue());
-        return pdf;
+        return toPdfUAForScreenReaderOrClose(renderHtmlAsPdf(html),
+                doc -> PdfDocument_Api.toPdfUAForScreenReader(doc, html, naturalLanguages.getValue()));
     }
 
     /**
@@ -2807,8 +2856,58 @@ public class PdfDocument implements Printable, AutoCloseable {
      */
     public static PdfDocument renderHtmlAsPdfUA(String html, NaturalLanguages naturalLanguages,
                                                 ChromePdfRenderOptions renderOptions) {
-        PdfDocument pdf = renderHtmlAsPdf(html, renderOptions);
-        PdfDocument_Api.toPdfUAForScreenReader(pdf.internalPdfDocument, html, naturalLanguages.getValue());
+        return toPdfUAForScreenReaderOrClose(renderHtmlAsPdf(html, renderOptions),
+                doc -> PdfDocument_Api.toPdfUAForScreenReader(doc, html, naturalLanguages.getValue()));
+    }
+
+    /**
+     * Render HTML to PDF and convert to PDF/UA format with screen reader support, tagging the document with any
+     * BCP-47 language tag. Use this when the language, or the exact language-region form you need, has no
+     * {@link NaturalLanguages} member.
+     * <p>Language tags need an IronPdfEngine that supports them; an older engine fails the call with an
+     * {@link IllegalStateException} that says so.</p>
+     * @param html The HTML string to render
+     * @param languageTag BCP-47 language tag written as the catalog /Lang, such as "nb-NO", "pl" or "zh-Hant-TW"
+     * @return A {@link PdfDocument} in PDF/UA format
+     * @throws IllegalArgumentException when the tag is null, empty or not a well-formed BCP-47 tag
+     */
+    public static PdfDocument renderHtmlAsPdfUA(String html, String languageTag) {
+        // Check the tag before rendering so a bad tag fails fast.
+        String tag = LanguageTagValidator.validate(languageTag);
+        return toPdfUAForScreenReaderOrClose(renderHtmlAsPdf(html),
+                doc -> PdfDocument_Api.toPdfUAForScreenReader(doc, html, tag));
+    }
+
+    /**
+     * Render HTML to PDF and convert to PDF/UA format with screen reader support, tagging the document with any
+     * BCP-47 language tag.
+     * <p>Language tags need an IronPdfEngine that supports them; an older engine fails the call with an
+     * {@link IllegalStateException} that says so.</p>
+     * @param html The HTML string to render
+     * @param languageTag BCP-47 language tag written as the catalog /Lang, such as "nb-NO", "pl" or "zh-Hant-TW"
+     * @param renderOptions Chrome PDF render options
+     * @return A {@link PdfDocument} in PDF/UA format
+     * @throws IllegalArgumentException when the tag is null, empty or not a well-formed BCP-47 tag
+     */
+    public static PdfDocument renderHtmlAsPdfUA(String html, String languageTag,
+                                                ChromePdfRenderOptions renderOptions) {
+        String tag = LanguageTagValidator.validate(languageTag);
+        return toPdfUAForScreenReaderOrClose(renderHtmlAsPdf(html, renderOptions),
+                doc -> PdfDocument_Api.toPdfUAForScreenReader(doc, html, tag));
+    }
+
+    /**
+     * Converts a freshly rendered document for screen readers, closing it if the conversion fails so its
+     * engine-side document is not left alive.
+     */
+    private static PdfDocument toPdfUAForScreenReaderOrClose(PdfDocument pdf,
+                                                             java.util.function.Consumer<InternalPdfDocument> convert) {
+        try {
+            convert.accept(pdf.internalPdfDocument);
+        } catch (RuntimeException e) {
+            pdf.close();
+            throw e;
+        }
         return pdf;
     }
 

@@ -132,6 +132,14 @@ message PdfDocumentResultP {
     PdfDocumentP result = 1;
     RemoteExceptionP exception = 2;
   }
+  // JavaScript console messages captured during a Chrome render when
+  // ChromePdfRenderOptionsP.capture_javascript_messages is set (also filled when the render fails).
+  // Delivered in one batch with the result, in the order Chrome emitted them, so a client listener
+  // fires after the render returns rather than while the page runs.
+  // Engines must bound the list to stay under the client's gRPC receive limit (4 MB by default):
+  // IronPdfEngine keeps at most 1000 messages, 32 KB each and 1 MB in total, then appends one
+  // "[IronPdfEngine] ... the rest were dropped." message.
+  repeated string javascript_messages = 3;
 }
 
 message RawImageChunkWithIndexAndFileTypeP {

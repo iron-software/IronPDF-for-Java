@@ -250,8 +250,13 @@ message PdfiumEmbedFileToPdfARequestStreamP {
 
 message PdfiumConvertToPdfUARequestP {
   PdfDocumentP document = 1;
+  // Value of a NaturalLanguages enum member. Ignored when lang_tag is set.
   int32 lang = 2;
   int32 pdf_ua_version = 3;
+  // A BCP-47 language tag (e.g. "nb-NO") for the catalog /Lang entry. When set it takes precedence
+  // over lang, so a client can use a language that has no NaturalLanguages member. The engine
+  // rejects a tag that is not well-formed; an empty tag is rejected, not treated as unset.
+  optional string lang_tag = 4;
 }
 
 message PdfiumConvertToPdfUAForScreenReaderRequestP {
@@ -259,12 +264,17 @@ message PdfiumConvertToPdfUAForScreenReaderRequestP {
     // The structure-tree DOM built by the caller with HtmlHelper.HtmlStructTreeDOM, or the source
     // HTML itself when html_dom_is_raw_html is true.
     string html_dom = 2;
+    // Value of a NaturalLanguages enum member. Ignored when lang_tag is set.
     int32 lang = 3;
     // True when html_dom holds the source HTML rather than a structure-tree DOM. The engine then
     // builds the DOM itself. Clients without HtmlStructTreeDOM (Node, Java) set this; the .NET
     // client builds the DOM and leaves it unset. The transform is not idempotent, so a DOM must
     // never be sent with this set.
     optional bool html_dom_is_raw_html = 4;
+    // A BCP-47 language tag (e.g. "nb-NO") for the catalog /Lang entry. When set it takes precedence
+    // over lang, so a client can use a language that has no NaturalLanguages member. The engine
+    // rejects a tag that is not well-formed; an empty tag is rejected, not treated as unset.
+    optional string lang_tag = 5;
 }
 
 message PdfiumSetImageAltTextRequestP {
@@ -308,6 +318,23 @@ message PdfiumPdfSignatureP {
   // Resolved signing instant, so the CMS signingTime authenticated attribute matches the /M the
   // sign request wrote. Unset lets the engine resolve it at save time, as before.
   optional google.protobuf.Timestamp signature_date = 6;
+  // PDF-1822: computed by the client (see PdfiumSignRequestStreamP.InfoP.client_side_signing). No raw signature
+  // chunk is sent for it; the engine serializes its reserved placeholder from signer_certificate_chain (DER, signing
+  // certificate first, at least one entry) and leaves it unsigned for the client to complete. timestamp_url and the
+  // hash-algorithm fields keep their meaning; password is unused. signer_certificate_chain is ignored unless
+  // client_side_signing is true.
+  // Each descriptor must describe its signature the way Pdfium_Signature_Sign reserved it. A descriptor with neither
+  // client_side_signing nor raw signature chunks is rejected with an error. client_side_signing on a signature the
+  // engine was asked to sign leaves it unsigned for the client, so a client must only set it for signatures it reserved
+  // client-side and then completes.
+  optional bool client_side_signing = 7;
+  repeated bytes signer_certificate_chain = 8;
+  // HTTP Basic credentials for the TSA at timestamp_url, carried for the same save-path rebuild.
+  // The password is read only when the user name is present and not blank; the client normalizes
+  // an empty or whitespace-only user name to unset. With a user name and no password, an empty
+  // password is sent. An engine without these fields requests the timestamp without them.
+  optional string timestamp_username = 9;
+  optional string timestamp_password = 10;
 }
 
 message PdfiumPdfSignatureCollectionP {
