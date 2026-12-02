@@ -111,8 +111,40 @@ public class RCTests2026_12 extends TestBase {
                 () -> pdf.getAnnotation().addInkAnnotation(0, Collections.singletonList(stroke(1, 1)), nanWidth));
         Assertions.assertThrows(IllegalArgumentException.class,
                 () -> pdf.getAnnotation().addInkAnnotation(-1, Collections.singletonList(stroke(1, 1))));
+        // Past the last page, and read-back indexes out of range: raw engine text before the client check.
+        int pages = pdf.getPagesInfo().size();
+        IllegalArgumentException pastLastPage = Assertions.assertThrows(IllegalArgumentException.class,
+                () -> pdf.getAnnotation().addInkAnnotation(pages, Collections.singletonList(stroke(1, 1))));
+        Assertions.assertTrue(pastLastPage.getMessage().contains("out of range"), pastLastPage.getMessage());
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> pdf.getAnnotation().getInkAnnotationStrokes(0, before));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> pdf.getAnnotation().getInkAnnotationStrokeCount(0, -1));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> pdf.getAnnotation().getInkAnnotationStrokes(pages, 0));
+        // Without the client check these came back as a raw .NET FormatException / InvalidOperationException.
+        for (String bad : Arrays.asList("#GG0000", "blue", "#12345", "0x0000FF")) {
+            InkAnnotationOptions badColor = new InkAnnotationOptions();
+            badColor.setColorCode(bad);
+            IllegalArgumentException e = Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> pdf.getAnnotation().addInkAnnotation(0, Collections.singletonList(stroke(1, 1)), badColor));
+            Assertions.assertTrue(e.getMessage().contains("is not valid"), e.getMessage());
+        }
 
         Assertions.assertEquals(before, pdf.getAnnotation().getAnnotationCount(0));
+    }
+
+    @Test
+    public final void Test10_InkAnnotation_AcceptsTheColorFormatsThatTheEngineAccepts() throws IOException {
+        PdfDocument pdf = PdfDocument.fromFile(getTestPath("/Data/empty.pdf"));
+        int before = pdf.getAnnotation().getAnnotationCount(0);
+        List<String> colors = Arrays.asList("#0000ff", "800000FF", "#F00", " #00FF00 ");
+        for (String color : colors) {
+            InkAnnotationOptions options = new InkAnnotationOptions();
+            options.setColorCode(color);
+            pdf.getAnnotation().addInkAnnotation(0, Collections.singletonList(stroke(10, 10, 20, 20)), options);
+        }
+        Assertions.assertEquals(before + colors.size(), pdf.getAnnotation().getAnnotationCount(0));
     }
 
     // ==================== JavaScript console messages ====================

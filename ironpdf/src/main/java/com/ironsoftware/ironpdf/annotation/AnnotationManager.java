@@ -86,7 +86,8 @@ public class AnnotationManager {
      *
      * @param pageIndex zero-based index of the page on which the annotation is placed
      * @param strokes   one or more strokes, each a list of points in page user-space coordinates
-     * @return the new number of annotations on the page
+     * @return the number of annotations on the page after adding, not the index of the new annotation. The new
+     * annotation is the last one, so its index is this value minus 1.
      */
     public int addInkAnnotation(int pageIndex, List<? extends List<? extends Point2D>> strokes) {
         return addInkAnnotation(pageIndex, strokes, null);
@@ -112,11 +113,14 @@ public class AnnotationManager {
      * @param strokes   one or more strokes, each a list of points in page user-space coordinates (origin at the
      *                  bottom-left of the page)
      * @param options   color, stroke width and visibility, or {@code null} for the defaults
-     * @return the new number of annotations on the page
-     * @throws IllegalArgumentException when {@code pageIndex} is negative, when {@code strokes} is null or empty,
+     * @return the number of annotations on the page after adding, not the index of the new annotation. The new
+     * annotation is the last one, so its index is this value minus 1.
+     * @throws IllegalArgumentException when {@code pageIndex} is negative or past the last page, when
+     *                                  {@code strokes} is null or empty,
      *                                  has a null or empty stroke, or has a coordinate that is not a finite number
-     *                                  within +/-1,000,000,000, or when the stroke width is NaN or above
-     *                                  1,000,000,000
+     *                                  within +/-1,000,000,000, when the stroke width is NaN or above
+     *                                  1,000,000,000, or when the color code is not 3, 6 or 8 hex digits with an
+     *                                  optional leading {@code #}
      */
     public int addInkAnnotation(int pageIndex, List<? extends List<? extends Point2D>> strokes,
                                 InkAnnotationOptions options) {
@@ -129,6 +133,7 @@ public class AnnotationManager {
      * @param pageIndex       zero-based index of the page that holds the annotation
      * @param annotationIndex zero-based index of the annotation on the page
      * @return the number of strokes
+     * @throws IllegalArgumentException when the page index or the annotation index is out of range
      */
     public int getInkAnnotationStrokeCount(int pageIndex, int annotationIndex) {
         return Annotation_Api.getInkAnnotationStrokeCount(internalPdfDocument, pageIndex, annotationIndex);
@@ -140,6 +145,7 @@ public class AnnotationManager {
      * @param pageIndex       zero-based index of the page that holds the annotation
      * @param annotationIndex zero-based index of the annotation on the page
      * @return the strokes
+     * @throws IllegalArgumentException when the page index or the annotation index is out of range
      */
     public List<List<Point2D.Float>> getInkAnnotationStrokes(int pageIndex, int annotationIndex) {
         return Annotation_Api.getInkAnnotationStrokes(internalPdfDocument, pageIndex, annotationIndex);

@@ -30,7 +30,9 @@ public class InkAnnotationOptions {
 
     /**
      * Sets the stroke color as a hex string: {@code #RRGGBB}, or {@code #AARRGGBB} where {@code AA} is the
-     * opacity ({@code 00} transparent, {@code FF} opaque). {@code null} or empty uses the engine's default color.
+     * opacity ({@code 00} transparent, {@code FF} opaque). {@code #RGB} and the same values without {@code #} are
+     * also accepted; any other value is rejected when the annotation is added. {@code null} or empty uses the
+     * engine's default color.
      *
      * @param colorCode the color
      */

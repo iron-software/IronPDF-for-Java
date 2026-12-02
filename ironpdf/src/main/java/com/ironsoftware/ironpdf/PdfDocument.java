@@ -493,6 +493,8 @@ public class PdfDocument implements Printable, AutoCloseable {
      * Static method that joins (concatenates) 2 PDF documents together into one PDF document.
      * <p>If the second PDF contains form fields, the resulting PDF's form fields  will be appended with an origin index number.  e.g. 'Name' from the first PDF will become 'Name_0' </p>
      *
+     * <p>The result has the highest PDF version of the source documents.</p>
+     *
      * @param Documents A List of PdfDocument.  To merge existing PDF files you may use the                  PdfDocument.FromFile static method in conjunction with Merge.
      * @return A new, merged {@link PdfDocument}
      */
@@ -537,6 +539,9 @@ public class PdfDocument implements Printable, AutoCloseable {
      * Appends another PDF to the end of the current {@link PdfDocument}. <p>If AnotherPdfFile contains
      * form fields, those fields will be appended with '_' in the resulting PDF. e.g. 'Name' will become  'Name_'</p>
      *
+     * <p>The result keeps the PDF version of this document. To keep the highest PDF version of the source
+     * documents, use {@link #merge(List)}.</p>
+     *
      * @param AnotherPdfFile PdfDocument to append.
      * @return A new {@link PdfDocument}
      */
@@ -560,6 +565,9 @@ public class PdfDocument implements Printable, AutoCloseable {
      * Inserts another PDF into the current PdfDocument, starting at a given Page Index.
      * <p> If AnotherPdfFile contains form fields, those fields will be appended with '_' in the resulting PDF. e.g. 'Name' will be 'Name_' </p>
      *
+     * <p>The result keeps the PDF version of this document. To keep the highest PDF version of the source
+     * documents, use {@link #merge(List)}.</p>
+     *
      * @param AnotherPdfFile Another PdfDocument.
      * @param AtIndex        Index at which to insert the new content.  Note: Page 1 has index 0...
      * @return Returns this PdfDocument object, allowing for a 'fluent'  chained in-line code style
@@ -572,6 +580,9 @@ public class PdfDocument implements Printable, AutoCloseable {
     /**
      * Adds another PDF to the beginning of the current PdfDocument.
      * <p> If AnotherPdfFile contains form fields, those fields will be appended with '_' in the resulting PDF. e.g. 'Name' will be 'Name_' </p>
+     *
+     * <p>The result keeps the PDF version of this document. To keep the highest PDF version of the source
+     * documents, use {@link #merge(List)}.</p>
      *
      * @param AnotherPdfFile PdfDocument to prepend.
      * @return Returns this PdfDocument object, allowing for a 'fluent'  chained in-line code style

@@ -71,11 +71,21 @@ final class Access {
                 }
             }
         }
-        if(useDeprecatedConnectionSettings){
-            throw new RuntimeException(String.format("Cannot connected to IronPdfEngine: %s:%d", subProcessHost, subProcessPort), lastException);
-        }else {
-            throw new RuntimeException(String.format("Cannot connected to %s", Setting_Api.connectionMode.toString()), lastException);
+        throw new RuntimeException("Cannot connect to " + describeConnectionTarget(), lastException);
+    }
+
+    /**
+     * The engine that the client connects to, for error messages: the configured connection (host and port,
+     * target, or subprocess port), or the deprecated host and port settings when they are in use.
+     * It never contains the authentication token.
+     *
+     * @return a description of the connection target
+     */
+    static String describeConnectionTarget() {
+        if (useDeprecatedConnectionSettings || Setting_Api.connectionMode == null) {
+            return String.format("IronPdfEngine: %s:%d", subProcessHost, subProcessPort);
         }
+        return Setting_Api.connectionMode.toString();
     }
 
     /**
@@ -242,7 +252,7 @@ final class Access {
                 }
             }
         }
-        throw new RuntimeException(String.format("Cannot handshake with IronPdfEngine: %s:%d due to:", subProcessHost, subProcessPort), lastException);
+        throw new RuntimeException("Cannot handshake with " + describeConnectionTarget() + " due to:", lastException);
     }
 
     static synchronized RpcClient ensureConnection() {
@@ -328,12 +338,12 @@ final class Access {
      *
      * <p>The token goes into the environment and not into the command line, because the
      * command line is visible in the process list and in the IronPdfEngine start-up log.
-     * IronPdfEngine 2026.12 refuses {@code auth_token=} on the command line.</p>
+     * IronPdfEngine 2026.11.1 and later refuse {@code auth_token=} on the command line.</p>
      *
      * <p>With no token, this method removes an {@code IRONPDF_ENGINE_AUTH_TOKEN} value that the subprocess
      * inherits from the JVM environment. Without a token, the client sends no {@code authorization} header.
-     * IronPdfEngine 2026.12 would then refuse every call from the client that started it.
-     * Engines before 2026.12 ignore the variable, so the removal does not change their behaviour.</p>
+     * IronPdfEngine 2026.11.1 and later would then refuse every call from the client that started it.
+     * Engines before 2026.11.1 ignore the variable, so the removal does not change their behaviour.</p>
      *
      * @param environment the environment of the subprocess (for example {@link ProcessBuilder#environment()}).
      * @param authToken   the token, or {@code null}.
@@ -470,7 +480,7 @@ final class Access {
      * Builds the command line that starts an IronPdfEngine subprocess.
      *
      * <p>{@code serverHost} is the address that the client connects to (127.0.0.1 by default).
-     * When it is {@code localhost} or an IP address, IronPdfEngine 2026.12 and later listen only
+     * When it is {@code localhost} or an IP address, IronPdfEngine 2026.11.1 and later listen only
      * on that address. Thus other machines cannot connect to a subprocess on 127.0.0.1.
      * Earlier IronPdfEngine versions ignore the argument and listen on all interfaces.</p>
      *

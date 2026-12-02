@@ -28,7 +28,7 @@ public final class Render_Api {
     static final Logger logger = LoggerFactory.getLogger(Render_Api.class);
 
     /**
-     * Text in the error that IronPdfEngine 2026.12 and later return when the engine refuses
+     * Text in the error that IronPdfEngine 2026.11.1 and later return when the engine refuses
      * to read a local file by path.
      */
     static final String LOCAL_FILE_ACCESS_DISABLED_MARKER = "allow_local_file_access=false";
@@ -153,7 +153,7 @@ public final class Render_Api {
      *       or if no local IronPdfEngine process runs,
      *       this method sends only the HTML content. It does not send the path.</li>
      *   <li>Otherwise, this method sends the path. If IronPdfEngine returns an error, this method sends
-     *       the HTML content. IronPdfEngine 2026.12 and later return an error that contains
+     *       the HTML content. IronPdfEngine 2026.11.1 and later return an error that contains
      *       {@value #LOCAL_FILE_ACCESS_DISABLED_MARKER} when the engine operator disabled local file access.</li>
      * </ul>
      *
