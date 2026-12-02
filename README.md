@@ -170,11 +170,11 @@ pdf.saveAs("output.pdf");
 > you and IronPDF cannot rebuild it once shut down, so you are responsible for
 > its lifecycle. `isEngineActive()` and `startEngine()` work in all modes.
 
-### IronPdfEngine security settings (IronPdfEngine 2026.12 and later)
+### IronPdfEngine security settings (IronPdfEngine 2026.11.1 and later)
 
-IronPdfEngine 2026.12 adds security settings. Most of them are opt-in. IronPDF for Java 2026.11.1 already changed three client defaults: `TARGET` and `OFFICIAL_CLOUD` now check the TLS certificate (see "Certificate errors after upgrading"), the engine download is checked against a SHA-256 (see "Engine download is verified"), and remote engines (not a subprocess, and not `withHostPort` to `127.0.0.1`, `localhost` or `::1`) receive the HTML content of `renderHtmlFileAsPdf` instead of a file path. All other settings keep the current behaviour until you configure them.
+IronPdfEngine 2026.11.1 and 2026.12 add security settings. Most of them are opt-in. IronPDF for Java 2026.11.1 already changed three client defaults: `TARGET` and `OFFICIAL_CLOUD` now check the TLS certificate (see "Certificate errors after upgrading"), the engine download is checked against a SHA-256 (see "Engine download is verified"), and remote engines (not a subprocess, and not `withHostPort` to `127.0.0.1`, `localhost` or `::1`) receive the HTML content of `renderHtmlFileAsPdf` instead of a file path. All other settings keep the current behaviour until you configure them.
 
-**Local subprocess.** IronPDF for Java starts the subprocess with `host=127.0.0.1` and connects to `127.0.0.1`. IronPdfEngine 2026.12 and later apply this setting and listen only on the loopback address. Other machines cannot connect to the subprocess. Earlier engines ignore the setting and listen on all interfaces.
+**Local subprocess.** IronPDF for Java starts the subprocess with `host=127.0.0.1` and connects to `127.0.0.1`. IronPdfEngine 2026.11.1 and later apply this setting and listen only on the loopback address. Other machines cannot connect to the subprocess. Earlier engines ignore the setting and listen on all interfaces.
 
 **License key of the subprocess.** IronPDF for Java does not put the license key on the command line of the subprocess. The command line is visible in the process list and in the engine start-up log. IronPDF gives the key to the subprocess in the environment variable `IRONPDF_ENGINE_LICENSE_KEY`. IronPdfEngine 2026.12 and later read this variable at start-up. For all engines, IronPDF also sends the key to the engine after it connects. When you set no license key, IronPDF does not change an `IRONPDF_ENGINE_LICENSE_KEY` value that the subprocess inherits from your JVM environment.
 
@@ -190,7 +190,7 @@ Settings.setConnectionMode(IronPdfEngineConnection.configure()
 - In `SUBPROCESS` mode, IronPDF also gives the token to the subprocess in its environment (not on the command line). If two applications share one engine on the same port, give them the same token.
 - In `SUBPROCESS` mode without `withAuthToken`, IronPDF removes an `IRONPDF_ENGINE_AUTH_TOKEN` value that the subprocess inherits from your JVM environment. IronPDF does not send a token in this case, so the engine must not require one.
 - In `CUSTOM` mode, you can add the header with your own `ClientInterceptor` instead. Do not do both.
-- IronPDF does not write the token to the log. Engines before 2026.12 ignore the header.
+- IronPDF does not write the token to the log. Engines before 2026.11.1 ignore the header.
 
 **Encryption (TLS, opt-in).** An IronPdfEngine that has the environment variable `IRONPDF_ENGINE_TLS_CERT_PATH` serves gRPC over TLS on the same port. Without TLS, the token and the documents go over the network as plain text. To connect with TLS, use one of these methods:
 

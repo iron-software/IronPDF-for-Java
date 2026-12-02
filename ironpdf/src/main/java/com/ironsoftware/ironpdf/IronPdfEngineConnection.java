@@ -157,7 +157,7 @@ public class IronPdfEngineConnection {
     }
 
     /**
-     * <P>Optional. Sets the authentication token for IronPdfEngine 2026.12 or later.</p>
+     * <P>Optional. Sets the authentication token for IronPdfEngine 2026.11.1 or later.</p>
      * <P>When a token is set, IronPDF sends the gRPC metadata
      * {@code authorization: Bearer <token>} with every call to IronPdfEngine.</p>
      * <P>Use it with an engine that was started with the environment variable

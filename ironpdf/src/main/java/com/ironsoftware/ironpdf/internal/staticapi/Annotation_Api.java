@@ -328,6 +328,66 @@ public final class Annotation_Api {
         return strokeWidth <= 0f ? 1.0f : strokeWidth;
     }
 
+    private static final java.util.regex.Pattern INK_COLOR_CODE =
+            java.util.regex.Pattern.compile("^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$");
+
+    /**
+     * Checks an ink color code and returns the value sent to the engine, or {@code null} for the engine's default
+     * color ({@code null} or blank). Spaces at the start and the end are removed. IronPdfEngine accepts 3, 6 or 8
+     * hex digits with an optional leading {@code #} ({@code #RGB}, {@code #RRGGBB}, {@code #AARRGGBB}); any other
+     * value would come back as a raw .NET FormatException or InvalidOperationException, so it throws here.
+     *
+     * @param colorCode the requested color code
+     * @return the color code to send, or {@code null} for the default color
+     * @throws IllegalArgumentException when the color code is not 3, 6 or 8 hex digits
+     */
+    public static String normalizeInkColorCode(String colorCode) {
+        if (colorCode == null) {
+            return null;
+        }
+        String trimmed = colorCode.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (!INK_COLOR_CODE.matcher(trimmed).matches()) {
+            throw new IllegalArgumentException("The ink color code '" + colorCode
+                    + "' is not valid. Use #RRGGBB, #AARRGGBB (AA is the opacity) or #RGB.");
+        }
+        return trimmed;
+    }
+
+    /**
+     * Throws when {@code index} is not between 0 and {@code count - 1}. Without this check, an index past the end
+     * comes back from IronPdfEngine as raw engine error text.
+     *
+     * @param name      what the index selects, for the message (for example "Page index")
+     * @param index     the requested index
+     * @param count     the number of items
+     * @param container what holds the items, for the message (for example "the document")
+     * @param unit      the item name, for the message (for example "page(s)")
+     * @throws IllegalArgumentException when the index is out of range
+     */
+    public static void checkIndexInRange(String name, int index, int count, String container, String unit) {
+        if (index >= 0 && index < count) {
+            return;
+        }
+        String range = count > 0 ? " Use 0 to " + (count - 1) + "." : "";
+        throw new IllegalArgumentException(name + " " + index + " is out of range: " + container + " has " + count
+                + " " + unit + "." + range);
+    }
+
+    private static void checkPageIndex(InternalPdfDocument internalPdfDocument, int pageIndex) {
+        checkIndexInRange("Page index", pageIndex, Page_Api.getPagesInfo(internalPdfDocument).size(),
+                "the document", "page(s)");
+    }
+
+    private static void checkAnnotationIndex(InternalPdfDocument internalPdfDocument, int pageIndex,
+                                             int annotationIndex) {
+        checkPageIndex(internalPdfDocument, pageIndex);
+        checkIndexInRange("Annotation index", annotationIndex, getAnnotationCount(internalPdfDocument, pageIndex),
+                "page " + pageIndex, "annotation(s)");
+    }
+
     private static boolean isUsableInkValue(double value) {
         return !Double.isNaN(value) && !Double.isInfinite(value)
                 && value >= -INK_MAX_COORDINATE && value <= INK_MAX_COORDINATE;
@@ -342,7 +402,7 @@ public final class Annotation_Api {
      * @param pageIndex           zero-based page index
      * @param strokes             one or more strokes, each a list of points in page user-space coordinates
      * @param options             color, stroke width and visibility, or {@code null} for the defaults
-     * @return the new number of annotations on the page
+     * @return the number of annotations on the page after adding (not the index of the new annotation)
      */
     public static int addInkAnnotation(InternalPdfDocument internalPdfDocument, int pageIndex,
                                        List<? extends List<? extends Point2D>> strokes,
@@ -355,6 +415,8 @@ public final class Annotation_Api {
             options = new InkAnnotationOptions();
         }
         float strokeWidth = effectiveInkStrokeWidth(options.getStrokeWidth());
+        String colorCode = normalizeInkColorCode(options.getColorCode());
+        checkPageIndex(internalPdfDocument, pageIndex);
 
         RpcClient client = Access.ensureConnection();
 
@@ -363,10 +425,9 @@ public final class Annotation_Api {
         req.setPageIndex(pageIndex);
         req.setStrokeWidth(strokeWidth);
         req.setHidden(options.isHidden());
-        // color_code is optional: leave it unset for the engine's default color. An empty string is not a color,
-        // and the engine would fail to parse it.
-        if (options.getColorCode() != null && !options.getColorCode().trim().isEmpty()) {
-            req.setColorCode(options.getColorCode());
+        // color_code is optional: leave it unset for the engine's default color.
+        if (colorCode != null) {
+            req.setColorCode(colorCode);
         }
         for (List<? extends Point2D> stroke : strokes) {
             PdfiumInkStrokeP.Builder strokeProto = PdfiumInkStrokeP.newBuilder();
@@ -396,6 +457,7 @@ public final class Annotation_Api {
      */
     public static int getInkAnnotationStrokeCount(InternalPdfDocument internalPdfDocument, int pageIndex,
                                                   int annotationIndex) {
+        checkAnnotationIndex(internalPdfDocument, pageIndex, annotationIndex);
         RpcClient client = Access.ensureConnection();
 
         PdfiumGetAnnotationRequestP.Builder req = PdfiumGetAnnotationRequestP.newBuilder();
@@ -422,6 +484,7 @@ public final class Annotation_Api {
      */
     public static List<List<Point2D.Float>> getInkAnnotationStrokes(InternalPdfDocument internalPdfDocument,
                                                                     int pageIndex, int annotationIndex) {
+        checkAnnotationIndex(internalPdfDocument, pageIndex, annotationIndex);
         RpcClient client = Access.ensureConnection();
 
         PdfiumGetAnnotationRequestP.Builder req = PdfiumGetAnnotationRequestP.newBuilder();

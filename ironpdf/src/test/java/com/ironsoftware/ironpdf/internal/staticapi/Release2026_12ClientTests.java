@@ -1,5 +1,6 @@
 package com.ironsoftware.ironpdf.internal.staticapi;
 
+import com.ironsoftware.ironpdf.IronPdfEngineConnection;
 import com.ironsoftware.ironpdf.internal.proto.PdfiumPdfSignatureP;
 import com.ironsoftware.ironpdf.render.ChromePdfRenderOptions;
 import com.ironsoftware.ironpdf.signature.Signature;
@@ -116,5 +117,53 @@ public class Release2026_12ClientTests {
         Assertions.assertEquals(1f, Annotation_Api.effectiveInkStrokeWidth(-1f));
         Assertions.assertEquals(2.5f, Annotation_Api.effectiveInkStrokeWidth(2.5f));
         Assertions.assertThrows(IllegalArgumentException.class, () -> Annotation_Api.effectiveInkStrokeWidth(2e9f));
+    }
+
+    @Test
+    public void indexRangeCheck_NamesTheIndexAndTheRange() {
+        Annotation_Api.checkIndexInRange("Page index", 0, 1, "the document", "page(s)");
+        Annotation_Api.checkIndexInRange("Page index", 2, 3, "the document", "page(s)");
+        IllegalArgumentException past = Assertions.assertThrows(IllegalArgumentException.class,
+                () -> Annotation_Api.checkIndexInRange("Page index", 3, 3, "the document", "page(s)"));
+        Assertions.assertEquals("Page index 3 is out of range: the document has 3 page(s). Use 0 to 2.",
+                past.getMessage());
+        IllegalArgumentException none = Assertions.assertThrows(IllegalArgumentException.class,
+                () -> Annotation_Api.checkIndexInRange("Annotation index", 0, 0, "page 0", "annotation(s)"));
+        Assertions.assertEquals("Annotation index 0 is out of range: page 0 has 0 annotation(s).", none.getMessage());
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> Annotation_Api.checkIndexInRange("Page index", -1, 3, "the document", "page(s)"));
+    }
+
+    @Test
+    public void connectionErrors_NameTheConfiguredEngine_WithoutTheToken() {
+        boolean deprecated = Setting_Api.useDeprecatedConnectionSettings;
+        IronPdfEngineConnection mode = Setting_Api.connectionMode;
+        try {
+            Setting_Api.useDeprecatedConnectionSettings = false;
+            Setting_Api.connectionMode = IronPdfEngineConnection.configure()
+                    .withHostPort("pdf-engine.example.com", 44444).withAuthToken("secret-token");
+            String target = Access.describeConnectionTarget();
+            Assertions.assertTrue(target.contains("pdf-engine.example.com"), target);
+            Assertions.assertTrue(target.contains("44444"), target);
+            Assertions.assertFalse(target.contains("127.0.0.1"), target);
+            Assertions.assertFalse(target.contains("secret-token"), target);
+        } finally {
+            Setting_Api.useDeprecatedConnectionSettings = deprecated;
+            Setting_Api.connectionMode = mode;
+        }
+    }
+
+    @Test
+    public void inkColorCodes_ThreeSixOrEightHexDigits_OptionalHash_Trimmed() {
+        Assertions.assertNull(Annotation_Api.normalizeInkColorCode(null));
+        Assertions.assertNull(Annotation_Api.normalizeInkColorCode("   "));
+        Assertions.assertEquals("#80FF0000", Annotation_Api.normalizeInkColorCode(" #80FF0000 "));
+        Assertions.assertEquals("fff", Annotation_Api.normalizeInkColorCode("fff"));
+        for (String bad : Arrays.asList("#FFFF", "#FFFFF", "#FFFFFFF", "#FFFFFFFFF", "red", "##0000FF", "#00 0FF",
+                "#-10000")) {
+            IllegalArgumentException e = Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> Annotation_Api.normalizeInkColorCode(bad), bad);
+            Assertions.assertTrue(e.getMessage().contains("is not valid"), e.getMessage());
+        }
     }
 }
