@@ -3,6 +3,7 @@ package com.ironsoftware.ironpdf.internal.staticapi;
 import com.ironsoftware.ironpdf.IronPdfEngineConnection;
 import com.ironsoftware.ironpdf.internal.proto.HandshakeRequestP;
 import com.ironsoftware.ironpdf.internal.proto.HandshakeResponseP;
+import com.ironsoftware.ironpdf.internal.proto.IronPdfServiceGrpc;
 import io.grpc.ChannelCredentials;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
@@ -23,8 +24,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -35,7 +40,12 @@ import static org.apache.commons.io.FileUtils.copyInputStreamToFile;
 final class Access {
     static final Logger logger = LoggerFactory.getLogger(Access.class);
     static final Logger engineLogger = LoggerFactory.getLogger("com.ironsoftware.ironpdf.IronPdfEngine");
-    static RpcClient client = null;
+    static volatile RpcClient client = null;
+
+    /** The version of the connected engine when it differs from the version of this client, otherwise null. */
+    static volatile String mismatchedEngineVersion = null;
+    /** The options that IronPDF already warned about for the connected engine. */
+    private static final Set<String> warnedOptions = ConcurrentHashMap.newKeySet();
     static boolean isTryDownloaded = false;
     private static ManagedChannel channel = null;
     private static Process ironPdfProcess = null;
@@ -44,6 +54,12 @@ final class Access {
     private static BufferedReader stdError;
     private static CountDownLatch serverReady;
     private static final int MAX_RETRY_ATTEMPTS = 20;
+    /** The connection attempts after the new engine process stopped during start-up. */
+    private static final int MAX_RETRY_ATTEMPTS_ENGINE_EXITED = 3;
+    /** How long IronPDF waits for a stopped engine process to end before it kills the process. */
+    static final long ENGINE_STOP_TIMEOUT_MS = 5000;
+    /** Why the last engine process stopped during start-up, or null when it did not. */
+    private static volatile String engineStartFailure = null;
 
     private static ManagedChannel createChannel(){
         int attempts = 0;
@@ -238,21 +254,49 @@ final class Access {
 
         int attempts = 0;
         Exception lastException = new Exception("unknown reason");
-        while (attempts < MAX_RETRY_ATTEMPTS) {
+        // When the new engine process stopped, for example because the port is in use, only an engine that another program
+        // started can answer. So try a few times, and do not wait without a limit for a program that is not an engine.
+        String startFailure = engineStartFailure;
+        engineStartFailure = null; // the next connection can be to another engine
+        int maxAttempts = startFailure == null ? MAX_RETRY_ATTEMPTS : MAX_RETRY_ATTEMPTS_ENGINE_EXITED;
+        while (attempts < maxAttempts) {
             try{
-                return newClient.GetBlockingStub("handshake").handshake(
-                        handshakeRequest.build());
+                IronPdfServiceGrpc.IronPdfServiceBlockingStub stub = newClient.GetBlockingStub("handshake");
+                if (startFailure != null) {
+                    stub = stub.withDeadlineAfter(5, TimeUnit.SECONDS);
+                }
+                return stub.handshake(handshakeRequest.build());
             }catch (Exception exception){
                 lastException=exception;
                 attempts++;
-                logger.info("Waiting for IronPdfEngine is ready. (Retry "+attempts+"/"+MAX_RETRY_ATTEMPTS+")");
+                logger.info("Waiting for IronPdfEngine is ready. (Retry "+attempts+"/"+maxAttempts+")");
                 try {
                     TimeUnit.SECONDS.sleep(4); // Wait for 4 seconds before retrying
                 } catch (InterruptedException ignored1) {
                 }
             }
         }
+        if (startFailure != null) {
+            throw new RuntimeException("Cannot start IronPdfEngine for " + describeConnectionTarget() + ": "
+                    + startFailure, lastException);
+        }
         throw new RuntimeException("Cannot handshake with " + describeConnectionTarget() + " due to:", lastException);
+    }
+
+    /**
+     * The client that disposes a document. Unlike {@link #ensureConnection()}, it does not start a local engine: the
+     * documents of a local engine end with it, and the garbage collector would start an engine after a stop.
+     *
+     * @return the client, or null when there is nothing to dispose
+     */
+    static RpcClient clientForDispose() {
+        RpcClient current = client;
+        return current != null || usesLocalEngine() ? current : ensureConnection();
+    }
+
+    private static boolean usesLocalEngine() {
+        return useDeprecatedConnectionSettings ? !isIronPdfEngineDocker
+                : Setting_Api.connectionMode.getMode() == IronPdfEngineConnection.ConnectionMode.SUBPROCESS;
     }
 
     static synchronized RpcClient ensureConnection() {
@@ -260,11 +304,7 @@ final class Access {
             return client;
         }
 
-        if (useDeprecatedConnectionSettings) {
-            if (!isIronPdfEngineDocker) {
-                startServer();
-            }
-        } else if (Setting_Api.connectionMode.getMode() == IronPdfEngineConnection.ConnectionMode.SUBPROCESS) {
+        if (usesLocalEngine()) {
             startServer();
         }
 
@@ -282,6 +322,12 @@ final class Access {
 
         switch (handshakeResult.getResultOrExceptionCase()) {
             case SUCCESS:
+                setMismatchedEngineVersion(null);
+                String webSecurityWarning = getWebSecurityWarning(System.getenv("IRONPDF_ENGINE_ENABLE_WEB_SECURITY"),
+                        handshakeResult.hasWebSecurityEnabled() ? handshakeResult.getWebSecurityEnabled() : null);
+                if (webSecurityWarning != null) {
+                    logger.warn(webSecurityWarning);
+                }
                 client = newClient;
                 setLicenseKey();
                 return client;
@@ -304,6 +350,7 @@ final class Access {
                         return ensureConnection();
                     }
                 }
+                setMismatchedEngineVersion(handshakeResult.getRequiredVersion());
                 client = newClient;
                 setLicenseKey();
                 return client;
@@ -313,6 +360,32 @@ final class Access {
             default:
                 throw new RuntimeException("Unexpected result from handshake");
         }
+    }
+
+    static void setMismatchedEngineVersion(String version) {
+        mismatchedEngineVersion = version;
+        warnedOptions.clear();
+    }
+
+    /**
+     * Warns, one time for each connection, that the connected engine is earlier than 2027.1 and ignores an option.
+     * Such an engine gives no error, so without the warning the caller believes that the option works.
+     *
+     * @return true when this call wrote the warning
+     */
+    static boolean warnIfBefore2027_1(String option, String consequence) {
+        String version = mismatchedEngineVersion;
+        Matcher parts = Pattern.compile("^(\\d{1,9})\\.(\\d{1,9})").matcher(version == null ? "" : version);
+        if (!parts.find()) {
+            return false;
+        }
+        int year = Integer.parseInt(parts.group(1));
+        int month = Integer.parseInt(parts.group(2));
+        if (year > 2027 || (year == 2027 && month >= 1) || !warnedOptions.add(option)) {
+            return false;
+        }
+        logger.warn("IronPdfEngine {} ignores {}: {}. Use IronPdfEngine 2027.1 or later.", version, option, consequence);
+        return true;
     }
 
     static final String ENGINE_AUTH_TOKEN_ENV = "IRONPDF_ENGINE_AUTH_TOKEN";
@@ -568,8 +641,12 @@ final class Access {
                     logger.debug("options: " + cmdList);
                 }
 
+                // A channel to the earlier engine can wait a long time before it connects again.
+                shutdownChanel();
+                engineStartFailure = null;
                 Process proc = pb.start();
-                catchServerMessage(proc);
+                ironPdfProcess = proc;
+                AtomicReference<String> firstError = catchServerMessage(proc);
 
                 //This addShutdownHook will run when ...
                 // * When all of JVM threads have completed execution
@@ -587,9 +664,12 @@ final class Access {
 
                 //wait for IronPdfEngine finish initialize
                 //not throw timeout exception because we will try to connect IronPdfEngine on first method called.
-                boolean ignored = serverReady.await(60, TimeUnit.SECONDS);
-
-                ironPdfProcess = proc;
+                Integer exitCode = waitForEngineStart(proc, serverReady, 60_000);
+                // Exit code 0 is not a failure: some engine versions use a launcher process that ends.
+                if (exitCode != null && exitCode != 0) {
+                    engineStartFailure = engineStartFailureMessage(exitCode, firstError.get());
+                    logger.warn(engineStartFailure);
+                }
 
             } else {
                 logger.debug(
@@ -614,7 +694,92 @@ final class Access {
         }
     }
 
-    private static void catchServerMessage(Process proc) {
+    /**
+     * Waits until the engine reports that it is up, its process ends, or the time is over.
+     *
+     * @return the exit code when the process ended before the engine was up, otherwise null
+     */
+    static Integer waitForEngineStart(Process proc, CountDownLatch ready, long timeoutMs) throws InterruptedException {
+        long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+        while (System.nanoTime() < end) {
+            if (ready.await(100, TimeUnit.MILLISECONDS)) {
+                return null;
+            }
+            if (!proc.isAlive()) {
+                // The last output can arrive after the process ended.
+                return ready.await(500, TimeUnit.MILLISECONDS) ? null : proc.exitValue();
+            }
+        }
+        return null;
+    }
+
+    static String engineStartFailureMessage(int exitCode, String firstError) {
+        return "the IronPdfEngine process stopped during start-up (exit code " + exitCode + ")."
+                + (firstError == null ? "" : " " + firstError);
+    }
+
+    /**
+     * The error in a line of the error stream when IronPdfEngine wrote it, otherwise null. Chrome also writes there,
+     * for example about the GPU, and its messages are not the cause of a failed start.
+     */
+    static String engineErrorCause(String line) {
+        int unhandled = line.indexOf("Unhandled exception");
+        if (unhandled >= 0) {
+            return line.substring(unhandled).trim();
+        }
+        return line.startsWith("ERROR: ") ? line.trim() : null;
+    }
+
+    /**
+     * Stops an engine process and waits until it has ended. Until then it holds its port, and a new engine cannot start.
+     * Kills the process when it does not end in time.
+     */
+    static void stopProcess(Process proc, long timeoutMs) {
+        proc.destroy();
+        try {
+            if (!waitForProcessEnd(proc, timeoutMs)) {
+                proc.destroyForcibly();
+                if (!waitForProcessEnd(proc, 1000)) {
+                    logger.warn("The IronPdfEngine process did not stop.");
+                }
+            }
+        } catch (InterruptedException e) {
+            proc.destroyForcibly();
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Waits until the process has ended and its port is free. {@link Process#waitFor(long, TimeUnit)} is not enough: on
+     * Windows it returns when the process has an exit code, and that is before Windows closes the port.
+     */
+    private static boolean waitForProcessEnd(Process proc, long timeoutMs) throws InterruptedException {
+        CountDownLatch ended = new CountDownLatch(1);
+        Thread waiter = new Thread(() -> {
+            try {
+                proc.waitFor();
+                ended.countDown();
+            } catch (InterruptedException ignored) {
+                // the time is over
+            }
+        }, "IronPdfEngine-stop");
+        waiter.setDaemon(true);
+        waiter.start();
+        try {
+            return ended.await(timeoutMs, TimeUnit.MILLISECONDS);
+        } finally {
+            waiter.interrupt();
+        }
+    }
+
+    /**
+     * Reads the output of the engine process.
+     *
+     * @return receives the first error of the engine, see {@link #engineErrorCause(String)}
+     */
+    private static AtomicReference<String> catchServerMessage(Process proc) {
+        AtomicReference<String> firstError = new AtomicReference<>();
+        CountDownLatch ready = serverReady;
 
         stdInput = new BufferedReader(new
                 InputStreamReader(proc.getInputStream()));
@@ -624,7 +789,7 @@ final class Access {
             // Read the output from the command
             stdInput.lines().forEach(line -> {
                 if (line.trim().equalsIgnoreCase("IronPdfEngine is up")) {
-                    serverReady.countDown();
+                    ready.countDown();
                 }
                 if (Setting_Api.enableDebug)
                     engineLogger.info("[IronPdfEngine]" + line);
@@ -641,13 +806,17 @@ final class Access {
         Thread threadError = new Thread(() -> {
             // Read the error from the command
             stdError.lines().forEach(line -> {
-               //do nothing
+                String cause = engineErrorCause(line);
+                if (cause != null) {
+                    firstError.compareAndSet(null, cause);
+                }
             });
         });
 
         //Note: Whenever the last non-daemon thread terminates, all the daemon threads will be terminated automatically.
         threadError.setDaemon(true);
         threadError.start();
+        return firstError;
     }
 
     private static void shutdownChanel() {
@@ -671,7 +840,7 @@ final class Access {
         shutdownChanel();
 
         if (ironPdfProcess != null) {
-            ironPdfProcess.destroy();
+            stopProcess(ironPdfProcess, ENGINE_STOP_TIMEOUT_MS);
         }
         ironPdfProcess = null;
 
@@ -768,7 +937,7 @@ final class Access {
      *
      * @return the available iron pdf engine file
      */
-    private static Optional<File> getAvailableIronPdfEngineFile() {
+    static Optional<File> getAvailableIronPdfEngineFile() {
 
         Path binFromWorkingDir = getIronPdfEngineExecutablePath(ironPdfEngineWorkingDirectory);
         try {
@@ -843,5 +1012,25 @@ final class Access {
         } catch (ClassNotFoundException e) {
             return false; // Not Android
         }
+    }
+
+    /**
+     * The warning when this process asks for web security but the engine renders without it, otherwise null.
+     * The engine process reads the variable, so setting it only in the client does not change a remote engine.
+     *
+     * @param requested                the value of IRONPDF_ENGINE_ENABLE_WEB_SECURITY in this process
+     * @param engineWebSecurityEnabled what the engine reported, or null for an engine older than the setting
+     */
+    static String getWebSecurityWarning(String requested, Boolean engineWebSecurityEnabled) {
+        if (requested == null || !requested.trim().equalsIgnoreCase("true")
+                || Boolean.TRUE.equals(engineWebSecurityEnabled)) {
+            return null;
+        }
+        return "IRONPDF_ENGINE_ENABLE_WEB_SECURITY is true, but it only applies to the process that renders. "
+                + (engineWebSecurityEnabled == null
+                ? "This IronPdfEngine is older than the setting and always renders with web security off. "
+                : "This IronPdfEngine renders with web security off. ")
+                + "Pages have no same-origin policy, TLS certificate checks or mixed-content blocking. "
+                + "Set IRONPDF_ENGINE_ENABLE_WEB_SECURITY=true where IronPdfEngine starts.";
     }
 }

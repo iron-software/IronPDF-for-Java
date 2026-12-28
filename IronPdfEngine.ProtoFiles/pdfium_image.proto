@@ -43,6 +43,7 @@ message PdfiumPdfToImagesRequestP {
   optional int32 max_width = 4;
   optional int32 max_height = 5;
   optional bool flatten = 6;
+  optional string password = 7; // user or owner password, needed to flatten a copy of an encrypted document
 }
 
 message PdfiumPdfToImagesHighQualityRequestP {
@@ -52,6 +53,7 @@ message PdfiumPdfToImagesHighQualityRequestP {
   optional int32 max_width = 4;
   optional int32 max_height = 5;
   optional bool flatten = 6;
+  optional string password = 7; // user or owner password, needed to flatten a copy of an encrypted document
 }
 
 message PdfiumPdfToMultiPageTiffImageRequestP {
@@ -61,5 +63,6 @@ message PdfiumPdfToMultiPageTiffImageRequestP {
   optional int32 max_width = 4;
   optional int32 max_height = 5;
   optional bool flatten = 6;
+  optional string password = 7; // user or owner password, needed to flatten a copy of an encrypted document
 }
 

@@ -17,6 +17,7 @@ public class HtmlHeaderFooter implements Cloneable {
     private Integer maxHeight = 300;
     private String htmlFragment = "";
     private boolean loadStylesAndCSSFromMainHtmlDocument = false;
+    private Boolean enableJavaScript = null;
 
     /**
      * Maximum Height of the Html Header / Footer in millimeters.  This value must be set sufficiently
@@ -170,6 +171,35 @@ public class HtmlHeaderFooter implements Cloneable {
      */
     public void setLoadStylesAndCSSFromMainHtmlDocument(boolean value) {
         loadStylesAndCSSFromMainHtmlDocument = value;
+    }
+
+    /**
+     * Whether JavaScript in the {@link #htmlFragment} runs.
+     * <p>{@code null} (the default) keeps the engine default: methods that add a header or footer to an
+     * existing PDF, such as {@link com.ironsoftware.ironpdf.PdfDocument#addHtmlHeader(HtmlHeaderFooter)}, run
+     * the fragment's scripts. Set it to {@code false} for HTML that you do not trust: then {@code <script>}
+     * elements and event handler attributes in the fragment do not run, and the fragment cannot make script
+     * requests (fetch, XMLHttpRequest, WebSocket). Images and style sheets in the fragment still load.</p>
+     * <p>{@link com.ironsoftware.ironpdf.render.ChromePdfRenderOptions#setEnableJavaScript(boolean)} on the
+     * page render does not apply to headers and footers added afterwards.</p>
+     * <p>Needs IronPdfEngine 2027.1 or later. An older engine ignores it and runs the scripts.</p>
+     *
+     * @return {@code true} or {@code false} when set, otherwise {@code null}
+     */
+    public Boolean getEnableJavaScript() {
+        return enableJavaScript;
+    }
+
+    /**
+     * Whether JavaScript in the {@link #htmlFragment} runs. Set it to {@code false} for HTML that you do not
+     * trust. {@code null} (the default) keeps the engine default, which runs the scripts.
+     * <p>Needs IronPdfEngine 2027.1 or later. An older engine ignores it and runs the scripts.</p>
+     *
+     * @param value {@code true}, {@code false}, or {@code null} for the engine default
+     * @see #getEnableJavaScript()
+     */
+    public void setEnableJavaScript(Boolean value) {
+        enableJavaScript = value;
     }
 
     /**

@@ -6,27 +6,47 @@ import com.ironsoftware.ironpdf.internal.proto.*;
 import com.ironsoftware.ironpdf.signature.Signature;
 import com.ironsoftware.ironpdf.signature.SignaturePermissions;
 import com.ironsoftware.ironpdf.signature.VerifiedSignature;
+import io.grpc.Metadata;
+import io.grpc.stub.MetadataUtils;
 import io.grpc.stub.StreamObserver;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 
 public final class Signature_Api {
 
+    /**
+     * Request header that asks IronPdfEngine to also detect incremental tampering. The request message has no field
+     * for it. Must match {@code EngineRequestHeaders.DetectIncrementalTampering} on the C# side.
+     */
+    static final Metadata.Key<String> DETECT_INCREMENTAL_TAMPERING_KEY =
+            Metadata.Key.of("ironpdf-detect-incremental-tampering", Metadata.ASCII_STRING_MARSHALLER);
+
     public static List<VerifiedSignature> getVerifiedSignatures(InternalPdfDocument internalPdfDocument) {
+        return getVerifiedSignatures(internalPdfDocument, false);
+    }
+
+    public static List<VerifiedSignature> getVerifiedSignatures(InternalPdfDocument internalPdfDocument,
+                                                                boolean detectIncrementalTampering) {
         RpcClient client = Access.ensureConnection();
 
         byte[] documentBytes = PdfDocument_Api.getBytes(internalPdfDocument, false);
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         ArrayList<PdfiumGetVerifySignatureResultP> resultChunks = new ArrayList<>();
 
         PdfiumGetVerifiedSignatureRequestStreamP.InfoP.Builder infoP = PdfiumGetVerifiedSignatureRequestStreamP.InfoP.newBuilder();
         infoP.setDocument(internalPdfDocument.remoteDocument);
-        StreamObserver<PdfiumGetVerifiedSignatureRequestStreamP> requestStream = client.GetStub("getVerifiedSignatures").pdfiumSignatureGetVerifiedSignature(new Utils_ReceivingCustomStreamObserver<>(finishLatch, resultChunks));
+        IronPdfServiceGrpc.IronPdfServiceStub stub = client.GetStub("getVerifiedSignatures");
+        if (detectIncrementalTampering) {
+            Access.warnIfBefore2027_1("detectIncrementalTampering", "changes made after signing may not be reported");
+            Metadata headers = new Metadata();
+            headers.put(DETECT_INCREMENTAL_TAMPERING_KEY, "true");
+            stub = stub.withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers));
+        }
+        StreamObserver<PdfiumGetVerifiedSignatureRequestStreamP> requestStream = stub.pdfiumSignatureGetVerifiedSignature(new Utils_ReceivingCustomStreamObserver<>(finishLatch, resultChunks));
 
         requestStream.onNext(PdfiumGetVerifiedSignatureRequestStreamP.newBuilder().setInfo(infoP).build());
 
@@ -44,6 +64,11 @@ public final class Signature_Api {
         }
 
         PdfiumGetVerifySignatureResultP res = resultChunks.stream().findFirst().get();
+
+        // Without this check, a failed verification looks like a document without signatures, which counts as valid.
+        if (res.getResultOrExceptionCase() == PdfiumGetVerifySignatureResultP.ResultOrExceptionCase.EXCEPTION) {
+            throw Exception_Converter.fromProto(res.getException());
+        }
 
         return Signature_Converter.fromProto(res);
     }
@@ -137,7 +162,7 @@ public final class Signature_Api {
             Signature_Converter.warnIfTimeStampCredentialsInsecure(signature.getTimeStampUrl());
         }
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         ArrayList<PdfiumSignResultP> resultChunks = new ArrayList<>();
         io.grpc.stub.StreamObserver<PdfiumSignRequestStreamP> requestStream =
                 client.GetStub("signPdfWithSignatureFile").pdfiumSignatureSign(
@@ -182,7 +207,11 @@ public final class Signature_Api {
     }
 
     public static boolean verifyPdfSignatures(InternalPdfDocument internalPdfDocument){
-        List<VerifiedSignature> sig = getVerifiedSignatures(internalPdfDocument);
+        return verifyPdfSignatures(internalPdfDocument, false);
+    }
+
+    public static boolean verifyPdfSignatures(InternalPdfDocument internalPdfDocument, boolean detectIncrementalTampering){
+        List<VerifiedSignature> sig = getVerifiedSignatures(internalPdfDocument, detectIncrementalTampering);
         boolean result = sig.stream().allMatch(VerifiedSignature::isValid);
         return result;
     }
@@ -193,7 +222,7 @@ public final class Signature_Api {
         PdfiumRemoveSignaturesRequestP.Builder req = PdfiumRemoveSignaturesRequestP.newBuilder();
         req.setDocument(internalPdfDocument.remoteDocument);
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         ArrayList<EmptyResultP> resultChunks = new ArrayList<>();
 
         client.GetStub("removeSignature").pdfiumSignatureRemoveSignatures(req.build(), new Utils_ReceivingCustomStreamObserver<>(finishLatch, resultChunks));

@@ -101,7 +101,10 @@ public final class InternalPdfDocument implements AutoCloseable , Printable {
         }
         disposed = true;
         try {
-            RpcClient client = Access.ensureConnection();
+            RpcClient client = Access.clientForDispose();
+            if (client == null) {
+                return;
+            }
 
             EmptyResultP res = client.GetBlockingStub("close").pdfiumDispose(remoteDocument);
 

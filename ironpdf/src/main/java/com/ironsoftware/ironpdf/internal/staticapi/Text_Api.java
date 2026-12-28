@@ -1,5 +1,7 @@
 package com.ironsoftware.ironpdf.internal.staticapi;
 
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -8,14 +10,48 @@ import com.ironsoftware.ironpdf.font.FontTypes;
 import com.ironsoftware.ironpdf.internal.proto.EmptyResultP;
 import com.ironsoftware.ironpdf.internal.proto.PdfiumExtractAllTextRequestP;
 import com.ironsoftware.ironpdf.internal.proto.PdfiumFontInfoP;
+import com.ironsoftware.ironpdf.internal.proto.PdfiumGetTextObjectCollectionRequestP;
+import com.ironsoftware.ironpdf.internal.proto.PdfiumGetTextObjectCollectionResultP;
 import com.ironsoftware.ironpdf.internal.proto.PdfiumReplaceTextRequestP;
+import com.ironsoftware.ironpdf.internal.proto.PdfiumTextObjectP;
 import com.ironsoftware.ironpdf.internal.proto.StringResultP;
 import com.ironsoftware.ironpdf.page.PageInfo;
+import com.ironsoftware.ironpdf.text.PdfTextObject;
 
 /**
  * The type Text api.
  */
 public final class Text_Api {
+
+    /**
+     * Gets the text objects of a page.
+     *
+     * @param internalPdfDocument the internal pdf document
+     * @param pageIndex           the page index
+     * @return the text objects
+     */
+    public static List<PdfTextObject> getTextObjects(InternalPdfDocument internalPdfDocument, int pageIndex) {
+        RpcClient client = Access.ensureConnection();
+        PdfiumGetTextObjectCollectionResultP res = client.GetBlockingStub("getTextObjects")
+                .pdfiumFormGetTextObjectCollection(PdfiumGetTextObjectCollectionRequestP.newBuilder()
+                        .setDocument(internalPdfDocument.remoteDocument).setPageIndex(pageIndex).build());
+        if (res.getResultOrExceptionCase() == PdfiumGetTextObjectCollectionResultP.ResultOrExceptionCase.EXCEPTION) {
+            throw Exception_Converter.fromProto(res.getException());
+        }
+        return res.getResult().getValueList().stream().map(Text_Api::toTextObject).collect(Collectors.toList());
+    }
+
+    static PdfTextObject toTextObject(PdfiumTextObjectP proto) {
+        return new PdfTextObject(proto.getContents(), proto.getPageIndex(),
+                new Rectangle2D.Double(proto.getLeft(), proto.getBottom(),
+                        proto.getRight() - proto.getLeft(), proto.getTop() - proto.getBottom()),
+                proto.getColor(),
+                // an engine that does not send the font size: the default of IronPDF for .NET
+                proto.hasFontSize() ? proto.getFontSize() : 12,
+                Integer.toUnsignedLong(proto.getFontObjNum()),
+                new AffineTransform(proto.getMatrixA(), proto.getMatrixB(), proto.getMatrixC(),
+                        proto.getMatrixD(), proto.getMatrixE(), proto.getMatrixF()));
+    }
 
     /**
      * Extracts the written text content from the PDF and returns it as a string. <p>Pages are

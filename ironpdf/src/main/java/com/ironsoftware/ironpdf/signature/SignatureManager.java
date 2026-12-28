@@ -30,9 +30,25 @@ public class SignatureManager {
     /**
      * Returns a list of {@link VerifiedSignature}.
      * @return list of {@link VerifiedSignature}
+     * @throws RuntimeException when IronPdfEngine cannot verify the document
      */
     public List<VerifiedSignature> getVerifiedSignature(){
-        return Signature_Api.getVerifiedSignatures(internalPdfDocument);
+        return getVerifiedSignature(false);
+    }
+
+    /**
+     * Returns a list of {@link VerifiedSignature}.
+     *
+     * @param detectIncrementalTampering when {@code true}, every change made after the last signature makes the
+     *                                   result invalid, also a change that the signature allows (for example filling
+     *                                   a form). It also finds objects that were redefined between two signatures. It
+     *                                   can take more time for a large document. Needs IronPdfEngine 2027.1 or
+     *                                   later; an older engine ignores it.
+     * @return list of {@link VerifiedSignature}
+     * @throws RuntimeException when IronPdfEngine cannot verify the document
+     */
+    public List<VerifiedSignature> getVerifiedSignature(boolean detectIncrementalTampering) {
+        return Signature_Api.getVerifiedSignatures(internalPdfDocument, detectIncrementalTampering);
     }
 
     /**
@@ -93,11 +109,24 @@ public class SignatureManager {
     /**
      * Verifies all the PDF signatures for this PDF document and returns true if there are no invalid
      * signatures.
-     * @return true if no digital signatures or all digital signatures are currently valid. Editing a PDF document in
-     * any way will invalidate signatures.
+     * @return true if no digital signatures or all digital signatures are currently valid. Editing a PDF document
+     * invalidates signatures, unless a signature allows that edit (see {@link SignaturePermissions})
+     * @throws RuntimeException when IronPdfEngine cannot verify the document
      */
     public boolean VerifyPdfSignatures(){
-        return Signature_Api.verifyPdfSignatures(internalPdfDocument);
+        return VerifyPdfSignatures(false);
+    }
+
+    /**
+     * Verifies all the PDF signatures for this PDF document and returns true if there are no invalid
+     * signatures.
+     *
+     * @param detectIncrementalTampering see {@link #getVerifiedSignature(boolean)}
+     * @return true if no digital signatures or all digital signatures are currently valid.
+     * @throws RuntimeException when IronPdfEngine cannot verify the document
+     */
+    public boolean VerifyPdfSignatures(boolean detectIncrementalTampering) {
+        return Signature_Api.verifyPdfSignatures(internalPdfDocument, detectIncrementalTampering);
     }
 
     /**

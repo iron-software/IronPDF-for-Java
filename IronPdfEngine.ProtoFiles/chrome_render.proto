@@ -69,6 +69,12 @@ message ChromeHtmlHeaderFooterP {
   optional string divider_line_color = 4;
   optional string html_fragment = 5;
   optional bool loadStylesAndCSSFromMainHtmlDocument = 6;
+  // Whether scripts in html_fragment run. Unset follows the render options' enable_java_script; if that is unset too,
+  // they run. Chrome_HeaderFooter_AddHtmlHeaderFooter uses the options of its own request, not those the page was
+  // rendered with. A fragment whose scripts are off is stamped in a sandboxed frame without allow-scripts.
+  // An engine older than 2027.1 ignores this field and runs the scripts. Such an engine also leaves
+  // HandshakeResponseP.web_security_enabled unset, so a client can detect it and warn.
+  optional bool enable_java_script = 7;
 }
 
 message ChromeTextHeaderFooterP {

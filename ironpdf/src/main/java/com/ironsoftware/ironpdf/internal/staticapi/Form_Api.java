@@ -9,7 +9,6 @@ import com.ironsoftware.ironpdf.page.PageInfo;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.stream.Collectors;
 
 /**
@@ -173,7 +172,7 @@ public final class Form_Api {
         RpcClient client = Access.ensureConnection();
 
         // for checking that the response stream is finished
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         ArrayList<PdfiumSetFormFontResultP> resultChunks = new ArrayList<>();
 
         io.grpc.stub.StreamObserver<PdfiumSetFormFontRequestStreamP> requestStream =

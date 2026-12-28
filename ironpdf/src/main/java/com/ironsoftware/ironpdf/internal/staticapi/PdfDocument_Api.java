@@ -21,7 +21,6 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.stream.Collectors;
 
 /**
@@ -103,7 +102,7 @@ public final class PdfDocument_Api {
         RpcClient client = Access.ensureConnection();
         logger.info("open PDF");
         //for checking that the response stream is finished
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
 
         ArrayList<PdfDocumentResultP> resultChunks = new ArrayList<>();
 
@@ -181,7 +180,7 @@ public final class PdfDocument_Api {
         RpcClient client = Access.ensureConnection();
 
         //for checking that the response stream is finished
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
 
         List<BytesResultStreamP> resultChunks = new ArrayList<>();
 
@@ -237,7 +236,7 @@ public final class PdfDocument_Api {
         RpcClient client = Access.ensureConnection();
 
         //for checking that the response stream is finished
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
 
         ArrayList<BytesResultStreamP> resultChunks = new ArrayList<>();
 
@@ -301,7 +300,7 @@ public final class PdfDocument_Api {
         RpcClient client = Access.ensureConnection();
 
         //for checking that the response stream is finished
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
 
         ArrayList<PdfDocumentResultP> resultChunks = new ArrayList<>();
 
@@ -364,10 +363,13 @@ public final class PdfDocument_Api {
 
         Utils_Util.waitAndCheck(finishLatch, resultChunks);
 
-        InternalPdfDocument doc = Utils_Util.handlePdfDocumentChunks(resultChunks);
-        doc.userPassword = internalPdfDocument.userPassword;
-        doc.ownerPassword = internalPdfDocument.ownerPassword;
-        return doc;
+        PdfDocumentResultP result = resultChunks.get(0);
+        if (result.getResultOrExceptionCase() == PdfDocumentResultP.ResultOrExceptionCase.EXCEPTION) {
+            throw Exception_Converter.fromProto(result.getException());
+        }
+        // The engine converts in place and returns the same document id. Do not make a second InternalPdfDocument for
+        // it: the finalizer of the dropped object would close the document, and the signatures would be on the old one.
+        return internalPdfDocument;
     }
 
     public static InternalPdfDocument toPdfUA(InternalPdfDocument internalPdfDocument, int naturalLanguages) {

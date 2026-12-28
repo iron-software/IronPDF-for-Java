@@ -8,6 +8,8 @@ import com.ironsoftware.ironpdf.render.*;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 
 final class Render_Converter {
@@ -22,6 +24,11 @@ final class Render_Converter {
      * the engine, this constant is the first place to double-check against the C# source.</p>
      */
     static final String DICT_ELEM_SEP = "(,IRON)";
+    /**
+     * Must match {@code DictStringMarshaler.KEY_VALUE_SEP} of the C# engine.
+     */
+    static final String DICT_KEY_VALUE_SEP = "(:IRON)";
+    private static final Pattern HEADER_NAME = Pattern.compile("[!#$%&'*+.^_`|~0-9A-Za-z-]+");
 
     private static void validateAutoBookmarkHeadingLevels(ChromePdfRenderOptions options) {
         if (!options.isAutoBookmarksFromHeadings()) {
@@ -109,6 +116,33 @@ final class Render_Converter {
         String joinedElementSelectors = joinDictArray(Options.getElementQuerySelectors());
         proto.setElementQuerySelectors(joinedElementSelectors == null ? "" : joinedElementSelectors);
 
+        if (Options.isForcePaperSize()) {
+            proto.setForcePaperSize(true);
+        }
+        Map<String, String> headers = Options.getHttpRequestHeaders();
+        if (!headers.isEmpty()) {
+            headers.forEach((name, value) -> {
+                if (name == null || !HEADER_NAME.matcher(name).matches()) {
+                    throw new IllegalArgumentException("Not a valid HTTP header name: " + name);
+                }
+                checkDictText("HTTP header " + name, value);
+            });
+            proto.setCustomRequestHeaders(headers.entrySet().stream()
+                    .map(e -> e.getKey() + DICT_KEY_VALUE_SEP + e.getValue())
+                    .collect(Collectors.joining(DICT_ELEM_SEP)));
+        }
+        Map<String, String> cookies = Options.getCustomCookies();
+        if (!cookies.isEmpty()) {
+            cookies.forEach((name, value) -> {
+                if (name == null || name.isEmpty()) {
+                    throw new IllegalArgumentException("The name of a cookie is empty.");
+                }
+                checkDictText("name of a cookie", name);
+                checkDictText("cookie " + name, value);
+            });
+            proto.setCustomCookies(toProto(new java.util.LinkedHashMap<>(cookies)));
+        }
+
         return proto.build();
     }
 
@@ -134,6 +168,18 @@ final class Render_Converter {
             hasAny = true;
         }
         return hasAny ? sb.toString() : null;
+    }
+
+    /**
+     * Refuses text that would change the list that the engine reads. The message does not contain the value,
+     * because it can be a secret.
+     */
+    private static void checkDictText(String what, String text) {
+        if (text == null || text.contains(DICT_ELEM_SEP) || text.contains(DICT_KEY_VALUE_SEP)
+                || text.indexOf('\r') >= 0 || text.indexOf('\n') >= 0 || text.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("The " + what + " must not be null, and must not contain a line break, "
+                    + "a null character, " + DICT_ELEM_SEP + " or " + DICT_KEY_VALUE_SEP + ".");
+        }
     }
 
     static RenderOptionWaitForP toProto(WaitFor waitFor){

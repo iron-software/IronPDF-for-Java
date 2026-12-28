@@ -34,6 +34,7 @@ import com.ironsoftware.ironpdf.edit.ChangeTrackingModes;
 import com.ironsoftware.ironpdf.edit.PageSelection;
 import com.ironsoftware.ironpdf.font.FontTypes;
 import com.ironsoftware.ironpdf.form.FormManager;
+import com.ironsoftware.ironpdf.headerfooter.ContentOverlapBehavior;
 import com.ironsoftware.ironpdf.headerfooter.HeaderFooterOptions;
 import com.ironsoftware.ironpdf.headerfooter.HtmlHeaderFooter;
 import com.ironsoftware.ironpdf.headerfooter.TextHeaderFooter;
@@ -55,6 +56,21 @@ import com.ironsoftware.ironpdf.internal.staticapi.Render_Api;
 import com.ironsoftware.ironpdf.internal.staticapi.Stamp_Api;
 import com.ironsoftware.ironpdf.internal.staticapi.Text_Api;
 import com.ironsoftware.ironpdf.metadata.MetadataManager;
+import java.util.Collections;
+import java.awt.geom.Rectangle2D;
+import com.ironsoftware.ironpdf.font.PdfFontInfo;
+import com.ironsoftware.ironpdf.font.StandardFont;
+import com.ironsoftware.ironpdf.internal.staticapi.Cleaner_Api;
+import com.ironsoftware.ironpdf.internal.staticapi.Font_Api;
+import com.ironsoftware.ironpdf.internal.staticapi.PdfAEmbed_Api;
+import com.ironsoftware.ironpdf.internal.staticapi.Redaction_Api;
+import com.ironsoftware.ironpdf.redaction.RedactRegionsResult;
+import com.ironsoftware.ironpdf.redaction.RedactTextOptions;
+import com.ironsoftware.ironpdf.security.PdfScanResult;
+import com.ironsoftware.ironpdf.standard.EmbedFile;
+import com.ironsoftware.ironpdf.text.PdfTextBlock;
+import com.ironsoftware.ironpdf.text.PdfTextObject;
+import com.ironsoftware.ironpdf.text.TextStructureBuilder;
 import com.ironsoftware.ironpdf.page.PageInfo;
 import com.ironsoftware.ironpdf.page.PageRotation;
 import com.ironsoftware.ironpdf.render.ChromeHttpLoginCredentials;
@@ -983,13 +999,28 @@ public class PdfDocument implements Printable, AutoCloseable {
      * @return the pdf document
      */
     public PdfDocument addHtmlHeader(HtmlHeaderFooter header, HeaderFooterOptions headerFooterOptions, PageSelection pageSelection) {
+        return addHtmlHeader(header, headerFooterOptions, pageSelection, ContentOverlapBehavior.IGNORE);
+    }
+
+    /**
+     * Renders an HTML page header onto an existing PDF File, and checks if it covers text or images of the page.
+     *
+     * @param header              the header. The check uses {@link HtmlHeaderFooter#setMaxHeight}, so set it to the
+     *                            height of the header. The default of 300 mm covers the whole page.
+     * @param headerFooterOptions the options
+     * @param pageSelection       Selected page indexes. Default is all pages.
+     * @param overlapBehavior     what to do when the header covers text or images. Needs IronPdfEngine 2027.1 or later.
+     * @return the pdf document
+     */
+    public PdfDocument addHtmlHeader(HtmlHeaderFooter header, HeaderFooterOptions headerFooterOptions, PageSelection pageSelection,
+                                     ContentOverlapBehavior overlapBehavior) {
         HeaderFooter_Api.addHtmlHeader(internalPdfDocument, header,
                 headerFooterOptions.getFirstPageNumber(),
                 internalPdfDocument.getPageList(pageSelection),
                 headerFooterOptions.getMarginLeftMm(), headerFooterOptions.getMarginRightMm(),
                 headerFooterOptions.getMarginTopMm(), headerFooterOptions.getMarginBottomMm(),
                 headerFooterOptions.getRenderPdfCssMediaType(), headerFooterOptions.getPdfTitle(),
-                headerFooterOptions.getHtmlTitle());
+                headerFooterOptions.getHtmlTitle(), overlapBehavior);
         return this;
     }
 
@@ -1058,13 +1089,28 @@ public class PdfDocument implements Printable, AutoCloseable {
      * @return the pdf document
      */
     public PdfDocument addHtmlFooter(HtmlHeaderFooter footer, HeaderFooterOptions headerFooterOptions, PageSelection pageSelection) {
+        return addHtmlFooter(footer, headerFooterOptions, pageSelection, ContentOverlapBehavior.IGNORE);
+    }
+
+    /**
+     * Renders an HTML page footer onto an existing PDF File, and checks if it covers text or images of the page.
+     *
+     * @param footer              the footer. The check uses {@link HtmlHeaderFooter#setMaxHeight}, so set it to the
+     *                            height of the footer. The default of 300 mm covers the whole page.
+     * @param headerFooterOptions the options
+     * @param pageSelection       Selected page indexes. Default is all pages.
+     * @param overlapBehavior     what to do when the footer covers text or images. Needs IronPdfEngine 2027.1 or later.
+     * @return the pdf document
+     */
+    public PdfDocument addHtmlFooter(HtmlHeaderFooter footer, HeaderFooterOptions headerFooterOptions, PageSelection pageSelection,
+                                     ContentOverlapBehavior overlapBehavior) {
         HeaderFooter_Api.addHtmlFooter(internalPdfDocument, footer,
                 headerFooterOptions.getFirstPageNumber(),
                 internalPdfDocument.getPageList(pageSelection),
                 headerFooterOptions.getMarginLeftMm(), headerFooterOptions.getMarginRightMm(),
                 headerFooterOptions.getMarginTopMm(), headerFooterOptions.getMarginBottomMm(),
                 headerFooterOptions.getRenderPdfCssMediaType(), headerFooterOptions.getPdfTitle(),
-                headerFooterOptions.getHtmlTitle());
+                headerFooterOptions.getHtmlTitle(), overlapBehavior);
         return this;
     }
     //endregion
@@ -1140,7 +1186,7 @@ public class PdfDocument implements Printable, AutoCloseable {
     public final List<BufferedImage> toBufferedImages(ToImageOptions options, PageSelection pageSelection) throws IOException {
         return Image_Api.pdfToImage(internalPdfDocument,
                         internalPdfDocument.getPageList(pageSelection),
-                        options.getDpi(), options.getImageMaxWidth(), options.getImageMaxHeight()).stream()
+                        options.getDpi(), options.getImageMaxWidth(), options.getImageMaxHeight(), options.isFlatten()).stream()
                 .map(bytes -> {
                     ByteArrayInputStream byteArrayInputStream = new ByteArrayInputStream(bytes);
                     try {
@@ -1284,7 +1330,7 @@ public class PdfDocument implements Printable, AutoCloseable {
 
         List<byte[]> dataList = Image_Api.pdfToImage(
                 internalPdfDocument, internalPdfDocument.getPageList(pageSelection),
-                options.getDpi(), options.getImageMaxWidth(), options.getImageMaxHeight());
+                options.getDpi(), options.getImageMaxWidth(), options.getImageMaxHeight(), options.isFlatten());
 
         List<String> paths = new ArrayList<>();
         int imageIndex = 1;
@@ -1319,7 +1365,7 @@ public class PdfDocument implements Printable, AutoCloseable {
             ByteArrayInputStream byteArrayInputStream = new ByteArrayInputStream(data);
 
             // save image
-            ImageIO.write(ImageIO.read(byteArrayInputStream), imageFileType, new File(path));
+            Image_Api.writeImage(ImageIO.read(byteArrayInputStream), imageFileType, new File(path), options.getJpegQuality());
             paths.add(path);
 
         }
@@ -1458,7 +1504,7 @@ public class PdfDocument implements Printable, AutoCloseable {
 
         byte[] tifData = Image_Api.toMultiPageTiff(
                 internalPdfDocument, internalPdfDocument.getPageList(pageSelection),
-                options.getDpi(), options.getImageMaxWidth(), options.getImageMaxHeight());
+                options.getDpi(), options.getImageMaxWidth(), options.getImageMaxHeight(), options.isFlatten());
 
         return Files.write(filePath, tifData).toAbsolutePath().toString();
     }
@@ -2275,6 +2321,207 @@ public class PdfDocument implements Printable, AutoCloseable {
         });
     }
 
+    /**
+     * Gets the text objects of a page, with their position, font size and color.
+     *
+     * @param pageIndex the page index. The first page has index 0.
+     * @return the text objects, in the order of the PDF
+     */
+    public final List<PdfTextObject> getTextObjects(int pageIndex) {
+        return Text_Api.getTextObjects(internalPdfDocument, pageIndex);
+    }
+
+    /**
+     * Gets the text of a page as blocks (paragraphs) with lines and spans, in reading order.
+     *
+     * @param pageIndex the page index. The first page has index 0.
+     * @return the text blocks
+     */
+    public final List<PdfTextBlock> getTextBlocks(int pageIndex) {
+        return TextStructureBuilder.build(getTextObjects(pageIndex));
+    }
+
+    //endregion
+
+    //region Redaction
+
+    /**
+     * Removes a text from all pages, and covers it with a black rectangle. It cannot be undone. Text in images is not
+     * found: use {@link #redactRegions(List, PageSelection)} for it.
+     *
+     * @param text the text to remove. Only complete words match, in upper or lower case.
+     */
+    public final void redactText(String text) {
+        redactText(text, PageSelection.allPages(), new RedactTextOptions());
+    }
+
+    /**
+     * Removes a text from the selected pages. It cannot be undone. Text in images is not found: use
+     * {@link #redactRegions(List, PageSelection)} for it. All pages are tried before a page that fails gives an error.
+     *
+     * @param text          the text to remove
+     * @param pageSelection the pages
+     * @param options       the options
+     */
+    public final void redactText(String text, PageSelection pageSelection, RedactTextOptions options) {
+        Redaction_Api.redactText(internalPdfDocument, text, pageSelection, options);
+    }
+
+    /**
+     * Removes the text and the image data in the regions from the selected pages, and covers the regions with black
+     * rectangles. It cannot be undone. Writes a warning to the log when the data of an image could not be removed.
+     *
+     * @param regions       the regions in points. X and Y are the bottom left corner, measured from the bottom left
+     *                      corner of the page.
+     * @param pageSelection the pages
+     * @return what happened with the images in the regions
+     */
+    public final RedactRegionsResult redactRegions(List<? extends Rectangle2D> regions, PageSelection pageSelection) {
+        return redactRegions(regions, pageSelection, false);
+    }
+
+    /**
+     * Removes the text and the image data in the regions from the selected pages, and covers the regions with black
+     * rectangles. It cannot be undone.
+     *
+     * @param regions                 the regions in points. X and Y are the bottom left corner, measured from the bottom
+     *                                left corner of the page.
+     * @param pageSelection           the pages
+     * @param throwOnUnredactedImages true to throw an {@link IllegalStateException} when the data of an image could not
+     *                                be removed. All pages are redacted before the error.
+     * @return what happened with the images in the regions
+     */
+    public final RedactRegionsResult redactRegions(List<? extends Rectangle2D> regions, PageSelection pageSelection,
+                                                   boolean throwOnUnredactedImages) {
+        return Redaction_Api.redactRegions(internalPdfDocument, regions, pageSelection, throwOnUnredactedImages);
+    }
+
+    //endregion
+
+    //region Fonts
+
+    /**
+     * Gets the fonts of the document. A {@link com.ironsoftware.ironpdf.font.PdfFontType#TYPE0} font and its descendant
+     * font are two entries.
+     *
+     * @return the fonts
+     */
+    public final List<PdfFontInfo> getFonts() {
+        return Font_Api.getFonts(internalPdfDocument);
+    }
+
+    /**
+     * Embeds a font file in the document for a font. The font file must be of the same font.
+     *
+     * @param fontObjectNumber {@link PdfFontInfo#getObjectNumber()} of the font
+     * @param fontData         the content of the font file
+     * @return the font after the change
+     */
+    public final PdfFontInfo embedFont(long fontObjectNumber, byte[] fontData) {
+        return Font_Api.embedFont(internalPdfDocument, fontObjectNumber, fontData);
+    }
+
+    /**
+     * Removes the font file of a font, which makes the document smaller. A viewer that does not have the font shows the
+     * text in another font. For a {@link com.ironsoftware.ironpdf.font.PdfFontType#TYPE0} font, use the number of its
+     * descendant font.
+     *
+     * @param fontObjectNumber {@link PdfFontInfo#getObjectNumber()} of the font
+     * @return the font after the change
+     */
+    public final PdfFontInfo unembedFont(long fontObjectNumber) {
+        return Font_Api.unembedFont(internalPdfDocument, fontObjectNumber);
+    }
+
+    /**
+     * Replaces a font with a standard font. Text with characters that the standard font does not have keeps its font.
+     * <p>A {@link com.ironsoftware.ironpdf.font.PdfFontType#TYPE0} font and its descendant font are two entries in
+     * {@link #getFonts()}. Replace the TYPE0 font only: a call for the descendant font throws.</p>
+     *
+     * @param fontObjectNumber {@link PdfFontInfo#getObjectNumber()} of the font
+     * @param replacement      the new font
+     * @return the new font. It can have another object number.
+     * @throws IllegalStateException when no text could be changed, for example to
+     *                               {@link StandardFont#SYMBOL} for letters
+     */
+    public final PdfFontInfo replaceFont(long fontObjectNumber, StandardFont replacement) {
+        return Font_Api.replaceFont(internalPdfDocument, fontObjectNumber, replacement);
+    }
+
+    /**
+     * Replaces a font with a font file.
+     * <p><b>Use a font file with the same glyph order as the old font</b>, for example the full font of a subset, or a
+     * newer version of the font. The text in the PDF refers to glyph numbers, and they do not change. With another
+     * glyph order, the page shows wrong characters. Check the result with {@link #extractAllText()}.</p>
+     * <p>A {@link com.ironsoftware.ironpdf.font.PdfFontType#TYPE0} font and its descendant font are two entries in
+     * {@link #getFonts()}. Replace the TYPE0 font only: a call for the descendant font throws.</p>
+     *
+     * @param fontObjectNumber {@link PdfFontInfo#getObjectNumber()} of the font
+     * @param fontData         the content of the font file
+     * @return the new font. It can have another object number.
+     */
+    public final PdfFontInfo replaceFont(long fontObjectNumber, byte[] fontData) {
+        return Font_Api.replaceFont(internalPdfDocument, fontObjectNumber, fontData);
+    }
+
+    //endregion
+
+    //region Scan and sanitize
+
+    /**
+     * Scans the document for risks, for example JavaScript, with the built-in YARA rules of IronPdfEngine.
+     *
+     * @return the scan result
+     */
+    public final PdfScanResult scan() {
+        return Cleaner_Api.scan(internalPdfDocument, Collections.emptyList());
+    }
+
+    /**
+     * Scans the document with your own YARA rules instead of the built-in rules.
+     *
+     * @param yaraRuleFiles the YARA rule files (UTF-8)
+     * @return the scan result
+     * @throws IOException when a file cannot be read
+     */
+    public final PdfScanResult scan(List<Path> yaraRuleFiles) throws IOException {
+        if (yaraRuleFiles.isEmpty()) {
+            throw new IllegalArgumentException("There is no YARA rule file. Use scan() for the built-in rules.");
+        }
+        List<String> rules = new ArrayList<>();
+        for (Path file : yaraRuleFiles) {
+            String content = new String(Files.readAllBytes(file), java.nio.charset.StandardCharsets.UTF_8);
+            // the YARA compiler does not accept a byte order mark
+            content = content.startsWith("\uFEFF") ? content.substring(1) : content;
+            // without this check, the engine would use its built-in rules
+            if (content.trim().isEmpty()) {
+                throw new IllegalArgumentException("The YARA rule file is empty: " + file);
+            }
+            rules.add(content);
+        }
+        return Cleaner_Api.scan(internalPdfDocument, rules);
+    }
+
+    /**
+     * Makes a clean copy of the document from SVG images of the pages, without scripts and other active content.
+     * The text can still be selected. The layout can be slightly different. This document does not change.
+     *
+     * @return the new document
+     */
+    public final PdfDocument sanitizeWithSvg() {
+        return new PdfDocument(Cleaner_Api.sanitizeWithSvg(internalPdfDocument));
+    }
+
+    /**
+     * Makes a clean copy of the document from bitmap images of the pages, without scripts and other active content.
+     * The new document has no text, only images. This document does not change.
+     *
+     * @return the new document
+     */
+    public final PdfDocument sanitizeWithBitmap() {
+        return new PdfDocument(Cleaner_Api.sanitizeWithBitmap(internalPdfDocument));
+    }
+
     //endregion
 
     //region Render
@@ -2703,6 +2950,8 @@ public class PdfDocument implements Printable, AutoCloseable {
 
     /**
      * Convert the current document into the specified PDF-A standard format
+     * <p>To sign a PDF/A-4 document, save it and open it again first: a signature that is added before that is not
+     * valid.</p>
      *
      * @param pdfAVersion PDF-A standard version
      * @return A {@link PdfDocument}
@@ -2715,6 +2964,8 @@ public class PdfDocument implements Printable, AutoCloseable {
 
     /**
      * Convert the current document into the specified PDF-A standard format
+     * <p>To sign a PDF/A-4 document, save it and open it again first: a signature that is added before that is not
+     * valid.</p>
      *
      * @param pdfAVersion PDF-A standard version
      * @param customICCFilePath (Optional) Custom color profile file path
@@ -2723,6 +2974,35 @@ public class PdfDocument implements Printable, AutoCloseable {
      */
     public PdfDocument convertToPdfA(PdfAVersions pdfAVersion, String customICCFilePath) throws IOException {
         internalPdfDocument = PdfDocument_Api.toPdfA(internalPdfDocument, Files.readAllBytes(Paths.get(customICCFilePath)), pdfAVersion);
+        return this;
+    }
+
+    /**
+     * Convert the current document into the specified PDF-A standard format, and embed files in it, for example the XML
+     * of a Factur-X / ZUGFeRD invoice.
+     *
+     * @param pdfAVersion PDF-A standard version: PdfA3a, PdfA3b, PdfA4e or PdfA4f. Use PdfA3b for e-invoices.
+     * @param embedFiles  the files. At most one of them can be an XML file (the invoice).
+     * @return A {@link PdfDocument}
+     * @throws IOException when a file cannot be read
+     */
+    public PdfDocument convertToPdfA(PdfAVersions pdfAVersion, List<EmbedFile> embedFiles) throws IOException {
+        internalPdfDocument = PdfAEmbed_Api.toPdfA(internalPdfDocument, new byte[0], pdfAVersion, embedFiles);
+        return this;
+    }
+
+    /**
+     * Convert the current document into the specified PDF-A standard format, and embed files in it, for example the XML
+     * of a Factur-X / ZUGFeRD invoice.
+     *
+     * @param pdfAVersion       PDF-A standard version: PdfA3a, PdfA3b, PdfA4e or PdfA4f. Use PdfA3b for e-invoices.
+     * @param embedFiles        the files. At most one of them can be an XML file (the invoice).
+     * @param customICCFilePath Custom color profile file path
+     * @return A {@link PdfDocument}
+     * @throws IOException when a file cannot be read
+     */
+    public PdfDocument convertToPdfA(PdfAVersions pdfAVersion, List<EmbedFile> embedFiles, String customICCFilePath) throws IOException {
+        internalPdfDocument = PdfAEmbed_Api.toPdfA(internalPdfDocument, Files.readAllBytes(Paths.get(customICCFilePath)), pdfAVersion, embedFiles);
         return this;
     }
 

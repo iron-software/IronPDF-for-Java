@@ -1,12 +1,13 @@
 package com.ironsoftware.ironpdf.annotation;
  
 import com.ironsoftware.ironpdf.bookmark.BookmarkDestinations;
+import com.ironsoftware.ironpdf.internal.staticapi.Annotation_Api;
  
 import java.awt.Rectangle;
  
 /**
  * Defines a clickable link annotation that navigates to a specific page within the same PDF
- * document. Useful for building custom tables of contents, cross-references, and in-document
+ * document, or that opens a web address. Useful for building custom tables of contents, cross-references, and in-document
  * navigation.
  *
  * <p>Mirrors {@code IronPdf.Annotations.LinkAnnotation} on the C# side.</p>
@@ -27,10 +28,19 @@ import java.awt.Rectangle;
  * tocLink.setWidth(300);
  * tocLink.setHeight(16);
  * pdf.getAnnotation().addLinkAnnotation(tocLink);
+ *
+ * // Web link:
+ * LinkAnnotation webLink = new LinkAnnotation(0, "https://ironpdf.com");
+ * webLink.setRectangle(new Rectangle(72, 560, 120, 16));
+ * pdf.getAnnotation().addLinkAnnotation(webLink);
  * }</pre>
  *
- * <p>The link annotation creates a clickable region on the page. By default the region is
- * invisible — set {@link #setShowBorder(boolean)} to {@code true} for a visible border.</p>
+ * <p>Changing a link that is already in the document with these setters does not change the PDF. Use
+ * {@link AnnotationManager#setLinkAnnotationUri(int, int, String)} or
+ * {@link AnnotationManager#setLinkAnnotationDestination(int, int, int)}.</p>
+ *
+ * <p>The link annotation creates a clickable region on the page. The region is invisible.
+ * {@link #setShowBorder(boolean)} has no effect at present, because IronPdfEngine does not apply a border.</p>
  *
  * <p><b>Coordinate note:</b> {@link #setY(int)} sets the <em>bottom</em> edge of the clickable
  * area using PDF coordinates (origin at bottom-left of page).</p>
@@ -39,6 +49,8 @@ public class LinkAnnotation {
  
     private int pageIndex;
     private int destinationPageIndex;
+    private String uri;
+    private LinkTargetType unresolvedTargetType = LinkTargetType.NONE;
     private BookmarkDestinations destinationType = BookmarkDestinations.PAGE;
     private int destinationLeft = 0;
     private int destinationRight = 0;
@@ -78,7 +90,94 @@ public class LinkAnnotation {
         this(pageIndex, destinationPageIndex);
         this.contents = contents == null ? "" : contents;
     }
- 
+
+    /**
+     * Creates a link annotation on the specified page that opens a web address.
+     *
+     * @param pageIndex Zero-based index of the page where the link is placed.
+     * @param uri       Web address to open. See {@link #setUri(String)} for the rules.
+     * @throws IllegalArgumentException when the address is not allowed, see {@link #setUri(String)}
+     */
+    public LinkAnnotation(int pageIndex, String uri) {
+        this.pageIndex = pageIndex;
+        setUri(uri);
+    }
+
+    /**
+     * Creates a link that was read from a document and that has no web address and no page of the document as target.
+     *
+     * @param pageIndex  Zero-based index of the page where the link is placed.
+     * @param targetType {@link LinkTargetType#NONE} or {@link LinkTargetType#OTHER}.
+     */
+    LinkAnnotation(int pageIndex, LinkTargetType targetType) {
+        this.pageIndex = pageIndex;
+        this.destinationPageIndex = -1;
+        this.unresolvedTargetType = targetType;
+    }
+
+    /**
+     * Creates a link from what IronPdfEngine read in a document. For internal use.
+     *
+     * <p>The address comes from the PDF, so it is not checked: it can use any scheme.</p>
+     *
+     * @param pageIndex            Zero-based index of the page where the link is placed.
+     * @param targetType           Where the link goes.
+     * @param uri                  Web address, or {@code null}.
+     * @param destinationPageIndex Zero-based index of the target page, or -1.
+     * @return the link
+     */
+    public static LinkAnnotation fromDocument(int pageIndex, LinkTargetType targetType, String uri,
+                                              int destinationPageIndex) {
+        // Same rules as C#: a URI target without an address, or a page target that is not a page of this
+        // document, is OTHER.
+        boolean isUri = targetType == LinkTargetType.URI && uri != null && !uri.isEmpty();
+        boolean isPage = targetType == LinkTargetType.PAGE && destinationPageIndex >= 0;
+        LinkAnnotation link = new LinkAnnotation(pageIndex,
+                targetType == LinkTargetType.NONE ? LinkTargetType.NONE : LinkTargetType.OTHER);
+        if (isUri) {
+            link.uri = uri;
+        } else if (isPage) {
+            link.destinationPageIndex = destinationPageIndex;
+        }
+        return link;
+    }
+
+    /**
+     * @return where the link goes: a page ({@link #getDestinationPageIndex()}), a web address ({@link #getUri()}),
+     * something else, or nowhere
+     */
+    public LinkTargetType getTargetType() {
+        if (uri != null) {
+            return LinkTargetType.URI;
+        }
+        return destinationPageIndex >= 0 ? LinkTargetType.PAGE : unresolvedTargetType;
+    }
+
+    /**
+     * @return the web address this link opens, or {@code null} when it is not a web link
+     */
+    public String getUri() {
+        return uri;
+    }
+
+    /**
+     * Makes this a link to a web address, for example {@code https://ironpdf.com} or
+     * {@code mailto:support@example.com}. {@link #getDestinationPageIndex()} is then -1.
+     *
+     * <p>IronPdfEngine stores the address as a PDF URI: a non-ASCII host becomes its Punycode form, and spaces and
+     * other non-ASCII characters are percent-encoded. Schemes other than the ones below are allowed, so check
+     * addresses that your users give you.</p>
+     *
+     * @param uri the web address
+     * @throws IllegalArgumentException when the address is null or blank, has no scheme (write
+     *                                  {@code https://www.example.com}, not {@code www.example.com}), or uses
+     *                                  {@code javascript:}, {@code vbscript:}, {@code data:} or {@code file:}
+     */
+    public void setUri(String uri) {
+        this.uri = Annotation_Api.validateLinkUri(uri);
+        this.destinationPageIndex = -1;
+    }
+
     /**
      * @return zero-based page index where this link annotation is placed
      */
@@ -94,17 +193,23 @@ public class LinkAnnotation {
     }
  
     /**
-     * @return zero-based page index this link navigates to when clicked
+     * @return zero-based page index this link navigates to when clicked, or -1 when it does not go to a page of
+     * the document (see {@link #getTargetType()})
      */
     public int getDestinationPageIndex() {
         return destinationPageIndex;
     }
  
     /**
+     * Makes this a link to a page. It is then no longer a web link.
+     *
      * @param destinationPageIndex zero-based page index this link navigates to when clicked
      */
     public void setDestinationPageIndex(int destinationPageIndex) {
         this.destinationPageIndex = destinationPageIndex;
+        if (destinationPageIndex >= 0) {
+            this.uri = null;
+        }
     }
  
     /**
@@ -281,12 +386,18 @@ public class LinkAnnotation {
     }
  
     /**
-     * @return whether the link annotation displays a visible border (default {@code false})
+     * @return the value of {@link #setShowBorder(boolean)} (default {@code false})
      */
     public boolean isShowBorder() {
         return showBorder;
     }
  
+    /**
+     * Asks for a visible border.
+     * <p>Has no effect at present: IronPdfEngine does not apply a border to a link that IronPDF adds.</p>
+     *
+     * @param showBorder {@code true} for a visible border
+     */
     public void setShowBorder(boolean showBorder) {
         this.showBorder = showBorder;
     }
@@ -297,6 +408,20 @@ public class LinkAnnotation {
      */
     @Override
     public String toString() {
-        return "Link on page " + pageIndex + " -> page " + destinationPageIndex + ": " + contents;
+        String target;
+        switch (getTargetType()) {
+            case URI:
+                target = uri;
+                break;
+            case PAGE:
+                target = "page " + destinationPageIndex;
+                break;
+            case OTHER:
+                target = "other target";
+                break;
+            default:
+                target = "unknown destination";
+        }
+        return "Link on page " + pageIndex + " -> " + target + ": " + contents;
     }
 }

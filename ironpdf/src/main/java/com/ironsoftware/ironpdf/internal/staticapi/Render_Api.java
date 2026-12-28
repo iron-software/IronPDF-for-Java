@@ -18,7 +18,6 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 
 /**
  * The type Render api.
@@ -176,7 +175,7 @@ public final class Render_Api {
         }
 
         try {
-            final CountDownLatch finishLatch = new CountDownLatch(1);
+            final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
 
             ArrayList<PdfDocumentResultP> resultChunks = new ArrayList<>();
 
@@ -238,7 +237,7 @@ public final class Render_Api {
         RpcClient client = Access.ensureConnection();
 
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
 
         ArrayList<PdfDocumentResultP> resultChunks = new ArrayList<>();
 
@@ -451,7 +450,7 @@ public final class Render_Api {
     public static InternalPdfDocument renderRtfAsPdf(String rtfString) {
         RpcClient client = Access.ensureConnection();
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
 
         ArrayList<PdfDocumentResultP> resultChunks = new ArrayList<>();
 
@@ -506,7 +505,7 @@ public final class Render_Api {
         infoMsg.setInfo(info);
 
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
 
         ArrayList<PdfDocumentResultP> resultChunks = new ArrayList<>();
 
