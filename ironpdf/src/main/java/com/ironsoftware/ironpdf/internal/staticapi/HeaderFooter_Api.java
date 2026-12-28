@@ -1,20 +1,29 @@
 package com.ironsoftware.ironpdf.internal.staticapi;
 
+import com.ironsoftware.ironpdf.headerfooter.ContentOverlapBehavior;
 import com.ironsoftware.ironpdf.headerfooter.HtmlHeaderFooter;
 import com.ironsoftware.ironpdf.headerfooter.TextHeaderFooter;
 import com.ironsoftware.ironpdf.internal.proto.*;
 import com.ironsoftware.ironpdf.page.PageInfo;
 import com.ironsoftware.ironpdf.render.*;
+import io.grpc.Metadata;
+import io.grpc.stub.MetadataUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.stream.Collectors;
 
 /**
  * The type Header footer api.
  */
 public final class HeaderFooter_Api {
+
+    /**
+     * Request header with the {@link ContentOverlapBehavior}. The request message has no field for it.
+     * Must match {@code EngineRequestHeaders.HeaderFooterOverlapBehavior} on the C# side.
+     */
+    private static final Metadata.Key<String> OVERLAP_BEHAVIOR_KEY =
+            Metadata.Key.of("ironpdf-header-footer-overlap-behavior", Metadata.ASCII_STRING_MARSHALLER);
 
     /**
      * Renders page headers to an existing PDF File <p>Margin spacing on the PDF page for the header
@@ -410,24 +419,47 @@ public final class HeaderFooter_Api {
                                      List<Integer> pageIndexesToAddFootersTo, int marginLeftMm, int marginRightMm,
                                      int marginTopMm, int marginBottomMm, CssMediaType renderPdfCssMediaType,
                                      String pdfTitle, String htmlTitle) {
+        addHtmlHeader(internalPdfDocument, header, firstPageNumber, pageIndexesToAddFootersTo, marginLeftMm, marginRightMm,
+                marginTopMm, marginBottomMm, renderPdfCssMediaType, pdfTitle, htmlTitle, ContentOverlapBehavior.IGNORE);
+    }
+
+    /**
+     * Adds an HTML header, and checks if it covers text or images. See the other methods for the other parameters.
+     *
+     * @param overlapBehavior what to do when the header covers text or images
+     */
+    @SuppressWarnings("javadoc")
+    public static void addHtmlHeader(InternalPdfDocument internalPdfDocument, HtmlHeaderFooter header,
+                                     int firstPageNumber,
+                                     List<Integer> pageIndexesToAddFootersTo, int marginLeftMm, int marginRightMm,
+                                     int marginTopMm, int marginBottomMm, CssMediaType renderPdfCssMediaType,
+                                     String pdfTitle, String htmlTitle, ContentOverlapBehavior overlapBehavior) {
 
         ChromeAddHtmlHeaderFooterRequestP req = setAddHtmlHeaderFooterRequest(internalPdfDocument, header, firstPageNumber,
                 pageIndexesToAddFootersTo, marginLeftMm, marginRightMm, marginTopMm, marginBottomMm,
                 renderPdfCssMediaType, pdfTitle, htmlTitle, true);
 
-        addHtmlHeaderFooter_Internal(req);
+        addHtmlHeaderFooter_Internal(req, overlapBehavior);
     }
 
-    private static void addHtmlHeaderFooter_Internal(ChromeAddHtmlHeaderFooterRequestP req) {
+    private static void addHtmlHeaderFooter_Internal(ChromeAddHtmlHeaderFooterRequestP req,
+                                                     ContentOverlapBehavior overlapBehavior) {
 
         RpcClient client = Access.ensureConnection();
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
 
         ArrayList<EmptyResultP> resultChunks = new ArrayList<>();
 
 
-        client.GetStub("addHtmlHeaderFooter").chromeHeaderFooterAddHtmlHeaderFooter(req,
+        IronPdfServiceGrpc.IronPdfServiceStub stub = client.GetStub("addHtmlHeaderFooter");
+        if (overlapBehavior != null && overlapBehavior != ContentOverlapBehavior.IGNORE) {
+            Access.warnIfBefore2027_1("overlapBehavior", "the header or footer is added without a check");
+            Metadata headers = new Metadata();
+            headers.put(OVERLAP_BEHAVIOR_KEY, overlapBehavior.getEngineName());
+            stub = stub.withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers));
+        }
+        stub.chromeHeaderFooterAddHtmlHeaderFooter(req,
                 new Utils_ReceivingCustomStreamObserver<>(finishLatch, resultChunks));
 
         Utils_Util.waitAndCheck(finishLatch, resultChunks);
@@ -613,10 +645,25 @@ public final class HeaderFooter_Api {
                                      List<Integer> pageIndexesToAddFootersTo, int marginLeftMm, int marginRightMm,
                                      int marginTopMm, int marginBottomMm, CssMediaType renderPdfCssMediaType,
                                      String pdfTitle, String htmlTitle) {
+        addHtmlFooter(internalPdfDocument, footer, firstPageNumber, pageIndexesToAddFootersTo, marginLeftMm, marginRightMm,
+                marginTopMm, marginBottomMm, renderPdfCssMediaType, pdfTitle, htmlTitle, ContentOverlapBehavior.IGNORE);
+    }
+
+    /**
+     * Adds an HTML footer, and checks if it covers text or images. See the other methods for the other parameters.
+     *
+     * @param overlapBehavior what to do when the footer covers text or images
+     */
+    @SuppressWarnings("javadoc")
+    public static void addHtmlFooter(InternalPdfDocument internalPdfDocument, HtmlHeaderFooter footer,
+                                     int firstPageNumber,
+                                     List<Integer> pageIndexesToAddFootersTo, int marginLeftMm, int marginRightMm,
+                                     int marginTopMm, int marginBottomMm, CssMediaType renderPdfCssMediaType,
+                                     String pdfTitle, String htmlTitle, ContentOverlapBehavior overlapBehavior) {
         ChromeAddHtmlHeaderFooterRequestP req = setAddHtmlHeaderFooterRequest(internalPdfDocument, footer, firstPageNumber,
                 pageIndexesToAddFootersTo, marginLeftMm, marginRightMm, marginTopMm, marginBottomMm,
                 renderPdfCssMediaType, pdfTitle, htmlTitle, false);
-        addHtmlHeaderFooter_Internal(req);
+        addHtmlHeaderFooter_Internal(req, overlapBehavior);
     }
 
     /**
@@ -746,7 +793,7 @@ public final class HeaderFooter_Api {
                 0, 0, CssMediaType.PRINT, "", "");
     }
 
-    private static ChromeAddHtmlHeaderFooterRequestP setAddHtmlHeaderFooterRequest(InternalPdfDocument internalPdfDocument, HtmlHeaderFooter htmlHeaderFooter, int firstPageNumber, List<Integer> pageIndexesToAddFootersTo, int marginLeftMm,
+    static ChromeAddHtmlHeaderFooterRequestP setAddHtmlHeaderFooterRequest(InternalPdfDocument internalPdfDocument, HtmlHeaderFooter htmlHeaderFooter, int firstPageNumber, List<Integer> pageIndexesToAddFootersTo, int marginLeftMm,
                                                                                    int marginRightMm, int marginTopMm, int marginBottomMm, CssMediaType renderPdfCssMediaType, String pdfTitle, String htmlTitle, boolean isHeader) {
         ChromeAddHtmlHeaderFooterRequestP.Builder hf = ChromeAddHtmlHeaderFooterRequestP.newBuilder();
         hf.setDocument(internalPdfDocument.remoteDocument);
@@ -777,6 +824,12 @@ public final class HeaderFooter_Api {
         if (htmlHeaderFooter.getMaxHeight() != null)
             chromeHtmlHeaderFooterPBuilder.setMaxHeight(htmlHeaderFooter.getMaxHeight());
         chromeHtmlHeaderFooterPBuilder.setLoadStylesAndCSSFromMainHtmlDocument(htmlHeaderFooter.isLoadStylesAndCSSFromMainHtmlDocument());
+        // Unset keeps the engine default (scripts run); false stamps the fragment in a sandboxed frame.
+        if (Boolean.FALSE.equals(htmlHeaderFooter.getEnableJavaScript()))
+            Access.warnIfBefore2027_1("setEnableJavaScript(false) for HTML headers and footers",
+                    "the scripts in the headers and footers run");
+        if (htmlHeaderFooter.getEnableJavaScript() != null)
+            chromeHtmlHeaderFooterPBuilder.setEnableJavaScript(htmlHeaderFooter.getEnableJavaScript());
 
         if (isHeader) {
             optionBuilder.setHtmlHeader(chromeHtmlHeaderFooterPBuilder);

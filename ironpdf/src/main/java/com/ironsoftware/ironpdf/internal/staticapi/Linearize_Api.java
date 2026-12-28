@@ -20,7 +20,6 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
  
 /**
  * The type Linearize api.
@@ -130,7 +129,7 @@ public final class Linearize_Api {
  
         RpcClient client = Access.ensureConnection();
  
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         List<BytesResultStreamP> resultChunks = new ArrayList<>();
  
         StreamObserver<QPdfSaveAsLinearizedFromBytesRequestStreamP> requestStream = client
@@ -206,7 +205,7 @@ public final class Linearize_Api {
  
         RpcClient client = Access.ensureConnection();
  
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         List<BooleanResultP> results = new ArrayList<>();
  
         StreamObserver<QPdfIsLinearizedRequestStreamP> requestStream = client.GetStub("isLinearized")
@@ -254,7 +253,7 @@ public final class Linearize_Api {
     public static byte[] linearizeInMemory(InternalPdfDocument internalPdfDocument, String password) {
         RpcClient client = Access.ensureConnection();
  
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         List<BytesResultStreamP> resultChunks = new ArrayList<>();
  
         QPdfLinearizeInMemoryRequestIdP.Builder req = QPdfLinearizeInMemoryRequestIdP.newBuilder();
@@ -294,7 +293,7 @@ public final class Linearize_Api {
  
         RpcClient client = Access.ensureConnection();
  
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         List<BytesResultStreamP> resultChunks = new ArrayList<>();
  
         StreamObserver<QPdfLinearizeInMemoryRequestStreamP> requestStream = client.GetStub("linearizeInMemoryFromBytes")
@@ -342,7 +341,7 @@ public final class Linearize_Api {
  
         RpcClient client = Access.ensureConnection();
  
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         List<BytesResultStreamP> resultChunks = new ArrayList<>();
  
         QPdfSaveAsLinearizedRequestP.Builder req = QPdfSaveAsLinearizedRequestP.newBuilder();
@@ -395,7 +394,7 @@ public final class Linearize_Api {
  
         RpcClient client = Access.ensureConnection();
  
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         List<BytesResultStreamP> resultChunks = new ArrayList<>();
  
         StreamObserver<QPdfSaveAsLinearizedFromBytesRequestStreamP> requestStream = client.GetStub("saveAsLinearizedFromBytes")

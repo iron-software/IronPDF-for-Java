@@ -8,7 +8,6 @@ import com.ironsoftware.ironpdf.stamp.*;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.stream.Collectors;
 
 public final class Stamp_Api {
@@ -96,7 +95,7 @@ public final class Stamp_Api {
             stampImageBytes = ((ImageStamper) stamper).getImageData();
         }
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         ArrayList<EmptyResultP> resultChunks = new ArrayList<>();
         io.grpc.stub.StreamObserver<ChromeApplyStampRequestStreamP> requestStream =
                 client.GetStub("applyStamp").chromeStampApplyStamp(

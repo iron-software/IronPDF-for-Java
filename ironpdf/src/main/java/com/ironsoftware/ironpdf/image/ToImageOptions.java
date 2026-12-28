@@ -18,6 +18,54 @@ public class ToImageOptions {
      * The target maximum width of the output images. Default is null.
      */
     private Integer imageMaxWidth = null;
+    /**
+     * Whether form fields and annotations are flattened into the page before the page is rendered. Default is false.
+     */
+    private boolean flatten = false;
+    /**
+     * The quality of JPEG image files, from 1 to 100. Default is 75.
+     */
+    private int jpegQuality = 75;
+
+    /**
+     * Gets whether form fields and annotations are flattened into the page before the page is rendered. The document does not change. Default is false.
+     *
+     * @return the value
+     */
+    public boolean isFlatten() {
+        return flatten;
+    }
+
+    /**
+     * Sets whether form fields and annotations are flattened into the page before the page is rendered. The document does not change. Default is false.
+     *
+     * @param flatten the value
+     */
+    public void setFlatten(boolean flatten) {
+        this.flatten = flatten;
+    }
+
+    /**
+     * Gets the quality of JPEG image files, from 1 (smallest file) to 100 (best quality). Default is 75.
+     *
+     * @return the JPEG quality
+     */
+    public int getJpegQuality() {
+        return jpegQuality;
+    }
+
+    /**
+     * Sets the quality of JPEG image files, from 1 (smallest file) to 100 (best quality). Default is 75.
+     * It has no effect on the other file types, and on {@code toBufferedImages}.
+     *
+     * @param jpegQuality the JPEG quality
+     */
+    public void setJpegQuality(int jpegQuality) {
+        if (jpegQuality < 1 || jpegQuality > 100) {
+            throw new IllegalArgumentException("The JPEG quality must be from 1 to 100: " + jpegQuality);
+        }
+        this.jpegQuality = jpegQuality;
+    }
 
     /**
      * Gets dpi. The desired resolution of the output Images. Default is 96dpi.

@@ -2,6 +2,8 @@ package com.ironsoftware.ironpdf.render;
 
 import com.ironsoftware.ironpdf.internal.staticapi.Render_Api;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -158,6 +160,10 @@ public class ChromePdfRenderOptions implements Cloneable {
      * Render timeout in seconds. Default value is 60.
      */
     private int timeout = 60;
+
+    private boolean forcePaperSize = false;
+    private Map<String, String> httpRequestHeaders = new LinkedHashMap<>();
+    private Map<String, String> customCookies = new LinkedHashMap<>();
 
     /**
      * Is create pdf forms from html. Turns all Html forms elements into editable PDF forms.
@@ -915,5 +921,63 @@ public class ChromePdfRenderOptions implements Cloneable {
      */
     public void setElementQuerySelectors(String[] value) {
         elementQuerySelectors = value;
+    }
+
+    /**
+     * Gets the value of {@link #setForcePaperSize}.
+     *
+     * @return the value
+     */
+    public boolean isForcePaperSize() {
+        return forcePaperSize;
+    }
+
+    /**
+     * Sets every page to exactly the paper size and orientation of these options after the render. Without it, a page
+     * can differ by about 0.1 mm, and CSS in the HTML ({@code size: A4 landscape}) can turn the page. Has no effect with {@link FitToPaperModes#ContinuousFeed}.
+     * The default is false.
+     *
+     * @param value the value
+     */
+    public void setForcePaperSize(boolean value) {
+        forcePaperSize = value;
+    }
+
+    /**
+     * Gets the value of {@link #setHttpRequestHeaders}.
+     *
+     * @return the value
+     */
+    public Map<String, String> getHttpRequestHeaders() {
+        return new LinkedHashMap<>(httpRequestHeaders);
+    }
+
+    /**
+     * Sets the HTTP headers for the requests of the page, for example {@code Authorization}.
+     * <p><b>The page sends them with every request, also to other hosts</b> (images, scripts, fonts). Do not put a
+     * secret here for a page that loads content from a host that you do not trust.</p>
+     *
+     * @param value the value
+     */
+    public void setHttpRequestHeaders(Map<String, String> value) {
+        httpRequestHeaders = value == null ? new LinkedHashMap<>() : new LinkedHashMap<>(value);
+    }
+
+    /**
+     * Gets the value of {@link #setCustomCookies}.
+     *
+     * @return the value
+     */
+    public Map<String, String> getCustomCookies() {
+        return new LinkedHashMap<>(customCookies);
+    }
+
+    /**
+     * Sets the cookies for the URL that is rendered, by name.
+     *
+     * @param value the value
+     */
+    public void setCustomCookies(Map<String, String> value) {
+        customCookies = value == null ? new LinkedHashMap<>() : new LinkedHashMap<>(value);
     }
 }

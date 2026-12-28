@@ -96,6 +96,7 @@ service IronPdfService {
   rpc Pdfium_Annotation_AddInkAnnotation(PdfiumAddInkAnnotationRequestP) returns (IntResultP){}
   rpc Pdfium_Annotation_GetInkAnnotationStrokeCountRequestP(PdfiumGetAnnotationRequestP) returns (IntResultP){}
   rpc Pdfium_Annotation_GetInkAnnotationStrokesRequestP(PdfiumGetAnnotationRequestP) returns (PdfiumGetInkAnnotationStrokesResultP){}
+  rpc Pdfium_Annotation_SetLinkAnnotationTarget(PdfiumSetLinkAnnotationTargetRequestP) returns (EmptyResultP){}
 
   //PDFIUM_Attachment
   rpc Pdfium_Attachment_GetPdfAttachmentCount(PdfiumGetPdfAttachmentCountRequestP) returns(PdfiumGetPdfAttachmentCountResultP){}

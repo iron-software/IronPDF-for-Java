@@ -29,6 +29,19 @@ final class EngineDownloadIntegrity {
     private static final Map<String, Map<String, String>> ENGINE_ZIP_SHA256 = new HashMap<>();
 
     static {
+        Map<String, String> v20270103 = new HashMap<>();
+        v20270103.put("Windows.x64",
+                "4f6c430697e103e4f27d4a3af65ce8726ee83bd1dc46e5e7344f51b9674e1450");
+        v20270103.put("Windows.x86",
+                "d6b0b87a578a84cdce0440c38e0d6b5d32596fb800aa1ee1b8704c08e5ca27d0");
+        v20270103.put("Linux.x64",
+                "0d873fe4d13c23f405e6915d0ac12929bc3e481b9896d94ee2521cb39bf8944e");
+        v20270103.put("MacOS.arm64",
+                "d5b3302f75cb59491690e1d119de8e683a134c85ca74cfa38e977fc79adb4580");
+        v20270103.put("MacOS.x64",
+                "dda0fa2a5ff8de87265dde1b66c9fd4abe4cebfb36a775747210bf389b1e63f2");
+        ENGINE_ZIP_SHA256.put("2027.1.3", Collections.unmodifiableMap(v20270103));
+
         Map<String, String> v20261201 = new HashMap<>();
         v20261201.put("Windows.x64",
                 "404f6d52a702beb0cd7231be6caedadc03c7fa3dc04face01b0a51d8b060f451");

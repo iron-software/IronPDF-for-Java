@@ -19,7 +19,6 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 
 /**
  * The type Compress api.
@@ -118,7 +117,7 @@ public final class Compress_Api {
     public static byte[] compressInMemory(InternalPdfDocument internalPdfDocument, String password) {
         RpcClient client = Access.ensureConnection();
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         List<BytesResultStreamP> resultChunks = new ArrayList<>();
 
         QPdfCompressInMemoryRequestIdP.Builder req = QPdfCompressInMemoryRequestIdP.newBuilder();
@@ -166,7 +165,7 @@ public final class Compress_Api {
     public static void compressAndSaveAs(InternalPdfDocument internalPdfDocument, String outputFilePath, String password, int jpegQuality) {
         RpcClient client = Access.ensureConnection();
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         List<BytesResultStreamP> resultChunks = new ArrayList<>();
 
         QPdfCompressAndSaveAsRequestP.Builder req = QPdfCompressAndSaveAsRequestP.newBuilder();
@@ -263,7 +262,7 @@ public final class Compress_Api {
         // Step 3 — qpdf advanced pass.
         RpcClient client = Access.ensureConnection();
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         List<BytesResultStreamP> resultChunks = new ArrayList<>();
 
         QPdfCompressAndSaveAsAdvancedRequestP.Builder req = QPdfCompressAndSaveAsAdvancedRequestP.newBuilder();
@@ -337,7 +336,7 @@ public final class Compress_Api {
         // qpdf from-bytes RPC (this also lets the engine decrypt encrypted input).
         RpcClient client = Access.ensureConnection();
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         List<BytesResultStreamP> resultChunks = new ArrayList<>();
 
         io.grpc.stub.StreamObserver<QPdfCompressAndSaveAsAdvancedFromBytesRequestStreamP> requestStream =

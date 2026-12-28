@@ -6,6 +6,7 @@ import java.nio.file.Path;
 
 /**
  * Defines an HTML stamper allowing developers to edit a {@link com.ironsoftware.ironpdf.PdfDocument} by adding new content designed in HTML, CSS and JavaScript.
+ * <p>Scripts in the HTML always run, and no setting turns them off. Do not stamp HTML that you do not trust.</p>
  * <p>An implementation of {@link Stamper}.</p>
  * <p>See: {@link com.ironsoftware.ironpdf.PdfDocument#applyStamp(Stamper)}</p>
  */

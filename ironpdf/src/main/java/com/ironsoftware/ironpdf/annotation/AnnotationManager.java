@@ -50,7 +50,8 @@ public class AnnotationManager {
     }
 
     /**
-     * Adds a clickable link annotation that navigates to another page within the same PDF document.
+     * Adds a clickable link annotation that navigates to another page within the same PDF document, or that opens
+     * a web address (see {@link LinkAnnotation#LinkAnnotation(int, String)}).
      * Useful for building custom tables of contents, cross-references, and in-document navigation.
      *
      * <p>The target page and display options are configured via the {@link LinkAnnotation} fields
@@ -67,6 +68,82 @@ public class AnnotationManager {
      */
     public void addLinkAnnotation(LinkAnnotation link) {
         Annotation_Api.addLinkAnnotation(internalPdfDocument, link);
+    }
+
+    /**
+     * Reads the links of every page: their position and where they go.
+     *
+     * <p>Needs IronPdfEngine 2027.1 or later for the target. With an older engine, every
+     * {@link LinkAnnotation#getTargetType()} is {@link LinkTargetType#NONE}.</p>
+     *
+     * <pre>{@code
+     * // Point placeholder web links at pages, for example after a merge:
+     * for (LinkAnnotation link : pdf.getAnnotation().getLinkAnnotations()) {
+     *     if ("https://localhost/Page/2".equals(link.getUri())) {
+     *         pdf.getAnnotation().setLinkAnnotationDestination(link.getPageIndex(), link.getAnnotationIndex(), 1);
+     *     }
+     * }
+     * }</pre>
+     *
+     * @return the links, in page order. {@link LinkAnnotation#getDestinationType()} and the other
+     * {@code getDestination*} values except the page index are not read; they have their default values.
+     */
+    public List<LinkAnnotation> getLinkAnnotations() {
+        return Annotation_Api.getLinkAnnotations(internalPdfDocument);
+    }
+
+    /**
+     * Reads the links of one page. See {@link #getLinkAnnotations()}.
+     *
+     * @param pageIndex zero-based index of the page
+     * @return the links of the page
+     */
+    public List<LinkAnnotation> getLinkAnnotations(int pageIndex) {
+        return Annotation_Api.getLinkAnnotations(internalPdfDocument, pageIndex);
+    }
+
+    /**
+     * Makes an existing link open a web address. The link keeps its position, border and annotation index.
+     *
+     * <p>Get the indexes from {@link #getLinkAnnotations()}. Read them again after you add or remove pages or
+     * annotations: IronPDF changes the link that is at the given index now. Needs IronPdfEngine 2027.1 or later.</p>
+     *
+     * @param pageIndex       zero-based index of the page that holds the link
+     * @param annotationIndex zero-based index of the link among the annotations of the page
+     * @param uri             web address, with the same rules as {@link LinkAnnotation#setUri(String)}
+     * @throws IllegalArgumentException when an index is negative or the address is not allowed
+     */
+    public void setLinkAnnotationUri(int pageIndex, int annotationIndex, String uri) {
+        Annotation_Api.setLinkAnnotationUri(internalPdfDocument, pageIndex, annotationIndex, uri);
+    }
+
+    /**
+     * Makes an existing link go to a page of the same document, shown as a whole page. The link keeps its position,
+     * border and annotation index.
+     *
+     * <p>Get the indexes from {@link #getLinkAnnotations()}. Read them again after you add or remove pages or
+     * annotations: IronPDF changes the link that is at the given index now. Needs IronPdfEngine 2027.1 or later.</p>
+     *
+     * @param pageIndex            zero-based index of the page that holds the link
+     * @param annotationIndex      zero-based index of the link among the annotations of the page
+     * @param destinationPageIndex zero-based index of the page to go to
+     * @throws IllegalArgumentException when an index is negative or the destination page does not exist
+     */
+    public void setLinkAnnotationDestination(int pageIndex, int annotationIndex, int destinationPageIndex) {
+        setLinkAnnotationDestination(pageIndex, annotationIndex, new LinkAnnotation(pageIndex, destinationPageIndex));
+    }
+
+    /**
+     * Makes an existing link go to a page of the same document. Same as
+     * {@link #setLinkAnnotationDestination(int, int, int)}, but takes how the page is shown from {@code destination}.
+     *
+     * @param pageIndex       zero-based index of the page that holds the link
+     * @param annotationIndex zero-based index of the link among the annotations of the page
+     * @param destination     only its {@code getDestination*} values are used
+     * @throws IllegalArgumentException when an index is negative or the destination page does not exist
+     */
+    public void setLinkAnnotationDestination(int pageIndex, int annotationIndex, LinkAnnotation destination) {
+        Annotation_Api.setLinkAnnotationDestination(internalPdfDocument, pageIndex, annotationIndex, destination);
     }
     
     /**

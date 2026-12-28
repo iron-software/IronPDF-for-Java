@@ -3,10 +3,15 @@ package com.ironsoftware.ironpdf.internal.staticapi;
 import java.awt.Rectangle;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
  
 import com.ironsoftware.ironpdf.annotation.InkAnnotationOptions;
 import com.ironsoftware.ironpdf.annotation.LinkAnnotation;
+import com.ironsoftware.ironpdf.annotation.LinkTargetType;
 import com.ironsoftware.ironpdf.annotation.TextAnnotation;
 import com.ironsoftware.ironpdf.internal.proto.EmptyResultP;
 import com.ironsoftware.ironpdf.internal.proto.IntResultP;
@@ -22,8 +27,13 @@ import com.ironsoftware.ironpdf.internal.proto.PdfiumGetAnnotationsRequestP;
 import com.ironsoftware.ironpdf.internal.proto.PdfiumGetAnnotationsResultP;
 import com.ironsoftware.ironpdf.internal.proto.PdfiumGetTextAnnotationResultP;
 import com.ironsoftware.ironpdf.internal.proto.PdfiumPdfAnnotationCollectionP;
+import com.ironsoftware.ironpdf.internal.proto.PdfiumPdfAnnotationP;
+import com.ironsoftware.ironpdf.internal.proto.PdfiumPdfLinkAnnotationP;
+import com.ironsoftware.ironpdf.internal.proto.PdfiumSetLinkAnnotationTargetRequestP;
 import com.ironsoftware.ironpdf.internal.proto.PdfiumTextAnnotationP;
 import com.ironsoftware.ironpdf.internal.proto.PdfiumWrappedPdfAnnotationP;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 
 /**
  * The type Annotation api.
@@ -201,11 +211,189 @@ public final class Annotation_Api {
      */
     private static final String INTERNAL_LINK_PREFIX = "x-ironpdf-goto-page:";
  
+    /** Schemes that run code or open files on the reader's computer instead of a web address. */
+    private static final List<String> UNSAFE_LINK_SCHEMES = Arrays.asList("javascript", "vbscript", "data", "file");
+
+    /** At least two characters: one letter before the colon is a drive, not a scheme. */
+    private static final Pattern LINK_SCHEME = Pattern.compile("^([A-Za-z][A-Za-z0-9+.-]+):");
+
     /**
-     * Adds an internal hyperlink annotation to the document. The link navigates to a
+     * Checks the address of a web link and returns it without spaces at the start and the end. Mirrors
+     * {@code LinkAnnotation.ValidateUri} on the C# side: IronPdfEngine does not check the scheme, so an unsafe
+     * address must fail here. A viewer opens an address without a scheme relative to the PDF, which can be a local
+     * or network file, so that is refused too.
+     *
+     * @param uri the address
+     * @return the trimmed address
+     * @throws IllegalArgumentException when the address is not allowed
+     */
+    public static String validateLinkUri(String uri) {
+        if (uri == null || uri.trim().isEmpty()) {
+            throw new IllegalArgumentException("The link URI must not be null, empty or white space.");
+        }
+        String trimmed = uri.trim();
+        if (trimmed.toLowerCase(Locale.ROOT).startsWith(INTERNAL_LINK_PREFIX)) {
+            throw new IllegalArgumentException("The link URI must not start with the reserved prefix '"
+                    + INTERNAL_LINK_PREFIX + "'. Use a destination page index to link to a page.");
+        }
+        Matcher matcher = LINK_SCHEME.matcher(trimmed);
+        if (!matcher.find()) {
+            throw new IllegalArgumentException("The link URI must be a complete address that starts with a scheme, "
+                    + "for example https://www.example.com or mailto:support@example.com.");
+        }
+        String scheme = matcher.group(1).toLowerCase(Locale.ROOT);
+        if (UNSAFE_LINK_SCHEMES.contains(scheme)) {
+            throw new IllegalArgumentException("The link URI must not use the '" + scheme
+                    + ":' scheme. Use a web address, for example https://www.example.com.");
+        }
+        return trimmed;
+    }
+
+    /**
+     * Reads the links of every page.
+     *
+     * @param internalPdfDocument the internal pdf document
+     * @return the links, in page order
+     */
+    public static List<LinkAnnotation> getLinkAnnotations(InternalPdfDocument internalPdfDocument) {
+        List<LinkAnnotation> links = new ArrayList<>();
+        int pageCount = Page_Api.getPagesInfo(internalPdfDocument).size();
+        for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
+            links.addAll(getLinkAnnotations(internalPdfDocument, pageIndex));
+        }
+        return links;
+    }
+
+    /**
+     * Reads the links of one page.
+     *
+     * @param internalPdfDocument the internal pdf document
+     * @param pageIndex           zero-based page index
+     * @return the links of the page
+     */
+    public static List<LinkAnnotation> getLinkAnnotations(InternalPdfDocument internalPdfDocument, int pageIndex) {
+        if (pageIndex < 0) {
+            throw new IllegalArgumentException("Invalid page index when reading link annotations");
+        }
+        return toLinkAnnotations(pageIndex, getAnnotations(internalPdfDocument, pageIndex));
+    }
+
+    /**
+     * The engine returns every annotation of the page in order, so the position in the list is the annotation index.
+     */
+    static List<LinkAnnotation> toLinkAnnotations(int pageIndex, List<PdfiumWrappedPdfAnnotationP> annotations) {
+        List<LinkAnnotation> links = new ArrayList<>();
+        for (int i = 0; i < annotations.size(); i++) {
+            if (!annotations.get(i).hasLink()) {
+                continue;
+            }
+            PdfiumPdfLinkAnnotationP proto = annotations.get(i).getLink();
+            // An engine earlier than 2027.1 sends no target_type: the target is unknown (NONE).
+            LinkTargetType[] types = LinkTargetType.values();
+            LinkTargetType targetType = !proto.hasTargetType() ? LinkTargetType.NONE
+                    : proto.getTargetType() >= 0 && proto.getTargetType() < types.length
+                    ? types[proto.getTargetType()] : LinkTargetType.OTHER;
+            LinkAnnotation link = LinkAnnotation.fromDocument(pageIndex, targetType,
+                    proto.hasUri() ? proto.getUri() : null, proto.hasDestPageIndex() ? proto.getDestPageIndex() : -1);
+            PdfiumPdfAnnotationP annotation = proto.getAnnotation();
+            link.setAnnotationIndex(i);
+            link.setTitle(annotation.getName());
+            link.setContents(annotation.getContents());
+            link.setHidden(annotation.getHidden());
+            if (!annotation.getColorCode().isEmpty()) {
+                link.setColorCode(annotation.getColorCode());
+            }
+            if (annotation.hasRectangle()) {
+                link.setRectangle(new Rectangle((int) annotation.getRectangle().getX(),
+                        (int) annotation.getRectangle().getY(), (int) annotation.getRectangle().getWidth(),
+                        (int) annotation.getRectangle().getHeight()));
+            }
+            links.add(link);
+        }
+        return links;
+    }
+
+    /**
+     * Makes an existing link open a web address, in place.
+     *
+     * @param internalPdfDocument the internal pdf document
+     * @param pageIndex           zero-based page index
+     * @param annotationIndex     zero-based index of the link among the annotations of the page
+     * @param uri                 the web address, checked with {@link #validateLinkUri(String)}
+     */
+    public static void setLinkAnnotationUri(InternalPdfDocument internalPdfDocument, int pageIndex,
+                                            int annotationIndex, String uri) {
+        String checkedUri = validateLinkUri(uri);
+        setLinkAnnotationTarget(linkTargetRequest(internalPdfDocument, pageIndex, annotationIndex)
+                .setUri(checkedUri)
+                .setDestPageIndex(-1)
+                .setDestType(0)
+                .build());
+    }
+
+    /**
+     * Makes an existing link go to a page of the same document, in place.
+     *
+     * @param internalPdfDocument the internal pdf document
+     * @param pageIndex           zero-based page index
+     * @param annotationIndex     zero-based index of the link among the annotations of the page
+     * @param destination         only its {@code getDestination*} values are used
+     */
+    public static void setLinkAnnotationDestination(InternalPdfDocument internalPdfDocument, int pageIndex,
+                                                    int annotationIndex, LinkAnnotation destination) {
+        if (destination == null) {
+            throw new IllegalArgumentException("destination cannot be null");
+        }
+        PdfiumSetLinkAnnotationTargetRequestP.Builder req =
+                linkTargetRequest(internalPdfDocument, pageIndex, annotationIndex);
+        int pageCount = Page_Api.getPagesInfo(internalPdfDocument).size();
+        if (destination.getDestinationPageIndex() < 0 || destination.getDestinationPageIndex() >= pageCount) {
+            throw new IllegalArgumentException(
+                    "The destination page index must be between 0 and " + (pageCount - 1) + ".");
+        }
+        setLinkAnnotationTarget(req
+                .setDestPageIndex(destination.getDestinationPageIndex())
+                .setDestType(destination.getDestinationType().ordinal())
+                .setDestLeft(destination.getDestinationLeft())
+                .setDestRight(destination.getDestinationRight())
+                .setDestTop(destination.getDestinationTop())
+                .setDestBottom(destination.getDestinationBottom())
+                .setDestZoom(destination.getDestinationZoom())
+                .build());
+    }
+
+    private static PdfiumSetLinkAnnotationTargetRequestP.Builder linkTargetRequest(
+            InternalPdfDocument internalPdfDocument, int pageIndex, int annotationIndex) {
+        if (pageIndex < 0 || annotationIndex < 0) {
+            throw new IllegalArgumentException("Invalid page or annotation index when changing a link annotation");
+        }
+        return PdfiumSetLinkAnnotationTargetRequestP.newBuilder()
+                .setDocument(internalPdfDocument.remoteDocument)
+                .setPageIndex(pageIndex)
+                .setAnnotIndex(annotationIndex);
+    }
+
+    private static void setLinkAnnotationTarget(PdfiumSetLinkAnnotationTargetRequestP request) {
+        RpcClient client = Access.ensureConnection();
+        EmptyResultP res;
+        try {
+            res = client.GetBlockingStub("setLinkAnnotationTarget")
+                    .pdfiumAnnotationSetLinkAnnotationTarget(request);
+        } catch (StatusRuntimeException e) {
+            if (e.getStatus().getCode() == Status.Code.UNIMPLEMENTED) {
+                throw new UnsupportedOperationException("This IronPdfEngine cannot change the target of a link. It "
+                        + "needs IronPdfEngine 2027.1 or later. Upgrade IronPdfEngine.", e);
+            }
+            throw e;
+        }
+        Utils_Util.handleEmptyResult(res);
+    }
+
+    /**
+     * Adds a link annotation to the document: a web link, or a link that navigates to a
      * destination page within the same PDF when clicked.
      *
-     * <p>Reuses the existing {@code Pdfium_Annotation_AddLinkAnnotation} RPC by encoding
+     * <p>For a page link, reuses the existing {@code Pdfium_Annotation_AddLinkAnnotation} RPC by encoding
      * the destination parameters into a special URL format:
      * {@code ironpdf-goto-page:{destPage},{destType},{left},{right},{top},{bottom},{zoom}}.
      * The engine detects this prefix and routes the request to its internal link handler.</p>
@@ -223,24 +411,14 @@ public final class Annotation_Api {
         if (link.getPageIndex() < 0) {
             throw new IllegalArgumentException("Invalid page index when adding link annotation");
         }
-        if (link.getDestinationPageIndex() < 0) {
+        if (link.getUri() == null && link.getDestinationPageIndex() < 0) {
             throw new IllegalArgumentException("Invalid destination page index when adding link annotation");
         }
  
+        // A link that was read from a PDF can have an address that is not allowed, so check it here as well.
+        String url = link.getUri() != null ? validateLinkUri(link.getUri()) : encodeInternalLink(link);
+
         RpcClient client = Access.ensureConnection();
- 
-        int destTypeOrdinal = link.getDestinationType() == null
-                ? 0
-                : link.getDestinationType().ordinal();
-        String encodedUrl = INTERNAL_LINK_PREFIX
-                + link.getDestinationPageIndex() + ","
-                + destTypeOrdinal + ","
-                + link.getDestinationLeft() + ","
-                + link.getDestinationRight() + ","
-                + link.getDestinationTop() + ","
-                + link.getDestinationBottom() + ","
-                + link.getDestinationZoom() + ","
-                + (link.isShowBorder() ? 1 : 0);
  
         Rectangle rect = link.getRectangle();
         if (rect == null) {
@@ -251,7 +429,7 @@ public final class Annotation_Api {
         PdfiumAddLinkAnnotationRequestP.Builder req = PdfiumAddLinkAnnotationRequestP.newBuilder();
         req.setDocument(internalPdfDocument.remoteDocument);
         req.setName(link.getTitle() == null ? "" : link.getTitle());
-        req.setUrl(encodedUrl);
+        req.setUrl(url);
         req.setPageIndex(link.getPageIndex());
         req.setRectangle(com.ironsoftware.ironpdf.internal.proto.Rectangle.newBuilder()
                 .setX(rect.x)
@@ -272,6 +450,18 @@ public final class Annotation_Api {
         // After a successful add, the new annotation index is the old count - 1.
         int newCount = getAnnotationCount(internalPdfDocument, link.getPageIndex());
         link.setAnnotationIndex(newCount - 1);
+    }
+
+    private static String encodeInternalLink(LinkAnnotation link) {
+        return INTERNAL_LINK_PREFIX
+                + link.getDestinationPageIndex() + ","
+                + link.getDestinationType().ordinal() + ","
+                + link.getDestinationLeft() + ","
+                + link.getDestinationRight() + ","
+                + link.getDestinationTop() + ","
+                + link.getDestinationBottom() + ","
+                + link.getDestinationZoom() + ","
+                + (link.isShowBorder() ? 1 : 0);
     }
 
     /**

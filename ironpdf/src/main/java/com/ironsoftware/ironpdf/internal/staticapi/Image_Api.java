@@ -7,11 +7,20 @@ import com.ironsoftware.ironpdf.page.PageInfo;
 import com.ironsoftware.ironpdf.render.ChromePdfRenderOptions;
 import com.ironsoftware.ironpdf.render.PaperSize;
 
+import javax.imageio.IIOImage;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageOutputStream;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -49,7 +58,7 @@ public final class Image_Api {
                 Render_Converter.toProto((renderOptions != null ? renderOptions : new ChromePdfRenderOptions())));
         info.setImageBehavior(Image_Converter.toProto(imageBehavior));
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         ArrayList<PdfDocumentResultP> resultChunks = new ArrayList<>();
 
         io.grpc.stub.StreamObserver<ChromeImageFilesToPdfRequestStreamP> requestStream =
@@ -107,7 +116,7 @@ public final class Image_Api {
         info.setDesiredHeight(desiredHeight);
         info.addAllPageIndexes(pageIndexes);
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         ArrayList<EmptyResultP> resultChunks = new ArrayList<>();
 
         io.grpc.stub.StreamObserver<PdfiumDrawBitmapRequestStreamP> requestStream = client.GetStub("drawImage").pdfiumImageDrawBitmap(
@@ -159,7 +168,7 @@ public final class Image_Api {
         }
         req.addAllPageIndexes(pageIndexes);
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         ArrayList<ImagesResultStreamP> resultChunks = new ArrayList<>();
 
         client.GetStub("extractAllImages").pdfiumImageExtractAllRawImages(req.build(),
@@ -203,6 +212,24 @@ public final class Image_Api {
     public static List<byte[]> pdfToImage(InternalPdfDocument internalPdfDocument,
                                           List<Integer> pageIndexes, int dpi, Integer imageMaxWidth, Integer imageMaxHeight)
             throws IOException {
+        return pdfToImage(internalPdfDocument, pageIndexes, dpi, imageMaxWidth, imageMaxHeight, false);
+    }
+
+    /**
+     * Renders pages as images.
+     *
+     * @param internalPdfDocument the internal pdf document
+     * @param pageIndexes         the pages. Null or empty for all pages.
+     * @param dpi                 the resolution
+     * @param imageMaxWidth       the maximum width in pixels, or null
+     * @param imageMaxHeight      the maximum height in pixels, or null
+     * @param flatten             whether form fields and annotations are flattened first. The document does not change.
+     * @return the images
+     * @throws IOException the io exception
+     */
+    public static List<byte[]> pdfToImage(InternalPdfDocument internalPdfDocument, List<Integer> pageIndexes, int dpi,
+                                          Integer imageMaxWidth, Integer imageMaxHeight, boolean flatten)
+            throws IOException {
         RpcClient client = Access.ensureConnection();
 
         PdfiumPdfToImagesRequestP.Builder request = PdfiumPdfToImagesRequestP.newBuilder();
@@ -222,7 +249,17 @@ public final class Image_Api {
             request.setMaxHeight(imageMaxHeight);
         }
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        if (flatten) {
+            request.setFlatten(true);
+            // the engine flattens a copy, and needs a password to copy an encrypted document
+            String password = Utils_StringHelper.isNullOrEmpty(internalPdfDocument.ownerPassword)
+                    ? internalPdfDocument.userPassword : internalPdfDocument.ownerPassword;
+            if (!Utils_StringHelper.isNullOrEmpty(password)) {
+                request.setPassword(password);
+            }
+        }
+
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         ArrayList<ImagesResultStreamP> resultChunks = new ArrayList<>();
 
         client.GetStub("pdfToImage").pdfiumImagePdfToImages(request.build(),
@@ -277,8 +314,68 @@ public final class Image_Api {
         return pdfToImage(internalPdfDocument, null, 92, null, null);
     }
 
+    /**
+     * Writes an image file.
+     *
+     * @param image       the image
+     * @param fileType    the ImageIO format name, for example png or jpg
+     * @param file        the file
+     * @param jpegQuality the quality of a JPEG file, from 1 to 100
+     * @throws IOException when the file cannot be written, or when ImageIO has no writer for the file type
+     */
+    public static void writeImage(BufferedImage image, String fileType, File file, int jpegQuality) throws IOException {
+        boolean isJpeg = "jpg".equalsIgnoreCase(fileType) || "jpeg".equalsIgnoreCase(fileType);
+        if (!isJpeg) {
+            if (!ImageIO.write(image, fileType, file)) {
+                throw new IOException("Java cannot write an image of the type " + fileType + ": " + file);
+            }
+            return;
+        }
+        BufferedImage opaque = image;
+        if (image.getColorModel().hasAlpha()) {
+            // the JPEG writer does not accept an image with an alpha channel
+            opaque = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = opaque.createGraphics();
+            graphics.drawImage(image, 0, 0, Color.WHITE, null);
+            graphics.dispose();
+        }
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("jpg").next();
+        // ImageOutputStream does not make an existing file shorter
+        Files.deleteIfExists(file.toPath());
+        try (ImageOutputStream output = ImageIO.createImageOutputStream(file)) {
+            if (output == null) {
+                throw new IOException("The file cannot be written: " + file);
+            }
+            ImageWriteParam param = writer.getDefaultWriteParam();
+            param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            param.setCompressionQuality(jpegQuality / 100f);
+            writer.setOutput(output);
+            writer.write(null, new IIOImage(opaque, null, null), param);
+        } finally {
+            writer.dispose();
+        }
+    }
+
     public static byte[] toMultiPageTiff(InternalPdfDocument internalPdfDocument,
                                           List<Integer> pageIndexes, int dpi, Integer imageMaxWidth, Integer imageMaxHeight) throws IOException {
+        return toMultiPageTiff(internalPdfDocument, pageIndexes, dpi, imageMaxWidth, imageMaxHeight, false);
+    }
+
+    /**
+     * Renders pages as one TIFF image with several pages.
+     *
+     * @param internalPdfDocument the internal pdf document
+     * @param pageIndexes         the pages. Null or empty for all pages.
+     * @param dpi                 the resolution
+     * @param imageMaxWidth       the maximum width in pixels, or null
+     * @param imageMaxHeight      the maximum height in pixels, or null
+     * @param flatten             whether form fields and annotations are flattened first. The document does not change.
+     * @return the TIFF image
+     * @throws IOException the io exception
+     */
+    public static byte[] toMultiPageTiff(InternalPdfDocument internalPdfDocument,
+                                          List<Integer> pageIndexes, int dpi, Integer imageMaxWidth, Integer imageMaxHeight,
+                                          boolean flatten) throws IOException {
         RpcClient client = Access.ensureConnection();
 
         PdfiumPdfToMultiPageTiffImageRequestP.Builder request = PdfiumPdfToMultiPageTiffImageRequestP.newBuilder();
@@ -298,7 +395,17 @@ public final class Image_Api {
             request.setMaxHeight(imageMaxHeight);
         }
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        if (flatten) {
+            request.setFlatten(true);
+            // the engine flattens a copy, and needs a password to copy an encrypted document
+            String password = Utils_StringHelper.isNullOrEmpty(internalPdfDocument.ownerPassword)
+                    ? internalPdfDocument.userPassword : internalPdfDocument.ownerPassword;
+            if (!Utils_StringHelper.isNullOrEmpty(password)) {
+                request.setPassword(password);
+            }
+        }
+
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         ArrayList<ImageResultStreamP> resultChunks = new ArrayList<>();
 
         client.GetStub("toMultiPageTiff").pdfiumImagePdfToMultiPageTiffImage(request.build(),

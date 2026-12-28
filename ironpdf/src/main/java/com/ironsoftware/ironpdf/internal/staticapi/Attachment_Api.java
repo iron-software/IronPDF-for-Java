@@ -6,7 +6,6 @@ import com.ironsoftware.ironpdf.internal.proto.*;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -77,7 +76,7 @@ public final class Attachment_Api {
         req.setDocument(internalPdfDocument.remoteDocument);
         req.setIndex(index);
 
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
         List<PdfiumGetPdfAttachmentDataResultStreamP> msgChunks = new ArrayList<>();
 
         client.GetStub("getPdfAttachmentData").pdfiumAttachmentGetPdfAttachmentData(req.build(),
@@ -118,7 +117,7 @@ public final class Attachment_Api {
         int attachmentIndex = addPdfAttachmentResultP.getResult();
 
         //for checking that the response stream is finished
-        final CountDownLatch finishLatch = new CountDownLatch(1);
+        final Utils_ResponseLatch finishLatch = new Utils_ResponseLatch();
 
         ArrayList<EmptyResultP> resultChunks = new ArrayList<>();
 

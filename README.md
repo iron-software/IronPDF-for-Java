@@ -220,6 +220,21 @@ Settings.setConnectionMode(IronPdfEngineConnection.configure()
 - Or add the certificate to the JVM trust store (`keytool -importcert`). This also fixes a TLS-inspecting corporate proxy.
 - Short-term only: `withInsecureTls()`, the system property `-Dironpdf.tls.insecure=true` or the environment variable `IRONPDF_TLS_INSECURE=true` turns the certificate check off (as before). The property and the variable do not apply to a connection that calls `withTls()` or `withTrustedCertificate(...)`. IronPDF logs a warning each time it connects.
 
+**Limit what rendered pages can load (opt-in).** IronPdfEngine 2027.1 and later can limit the network addresses that rendered pages load, and can turn on Chrome web security. Use these settings when you render HTML or URLs from people that you do not trust. They are environment variables of the engine:
+
+| Variable | Effect |
+|---|---|
+| `IRONPDF_ENGINE_NETWORK_ACCESS` | Addresses that rendered pages can load: `all` (default), `no-cloud-metadata`, `public-only` (also no `localhost` or private networks) or `none`. |
+| `IRONPDF_ENGINE_NETWORK_ALLOW_LIST` | Addresses that pages can load even when `IRONPDF_ENGINE_NETWORK_ACCESS` blocks them: IP addresses, CIDR ranges, host names or `*.example.com`, separated by commas. |
+| `IRONPDF_ENGINE_NETWORK_DENY_LIST` | Addresses that pages can never load. Same format. It has priority over the allow list. |
+| `IRONPDF_ENGINE_ENABLE_WEB_SECURITY` | `true` renders with the same-origin policy, TLS certificate checks and mixed-content blocking. The default is `false`. |
+
+- Remote engine or Docker: set the variables on the engine, for example `docker run -e IRONPDF_ENGINE_NETWORK_ACCESS=public-only ...`.
+- `SUBPROCESS` mode: set the variables in the environment of the JVM. The subprocess inherits them.
+- The network settings do not block WebSocket and WebRTC. For HTML that you do not trust, also call `setEnableJavaScript(false)` on the render options **and on each `HtmlHeaderFooter`** that you add with `addHtmlHeader` or `addHtmlFooter`. These two methods do not use the render options of the page.
+- HTML stamps (`HtmlStamper`) always run scripts, and no setting turns them off. Do not put HTML that you do not trust in a stamp.
+- The engine stops at start-up when one of these settings has an invalid value, or when a variable other than the allow list is set but empty. Remove a variable that you do not use.
+
 **Engine download is verified.** When the engine is not added as a Maven dependency, IronPDF downloads the engine zip. IronPDF compares the SHA-256 of the zip with the value that this release contains for the engine version and platform. IronPDF does not unzip or run a zip that differs, it refuses a version or platform without a known value, and it refuses a zip entry that would leave the engine folder. To avoid the download, add the `ironpdf-engine-<platform>` Maven dependency. To run an engine version or platform that this release does not know, call `Settings.setAllowUnverifiedEngineDownload(true)`, or set `-Dironpdf.engine.allowUnverifiedDownload=true` or the environment variable `IRONPDF_ENGINE_ALLOW_UNVERIFIED_DOWNLOAD=true`. IronPDF then logs a warning and skips the check. This covers only a version or platform without a known SHA-256: a zip that differs from a known SHA-256 (for example a patched or re-published zip) is always refused, and a mirror must serve byte-identical zips. For a different engine build, use the `ironpdf-engine-<platform>` Maven dependency.
 
 **Render an HTML file with IronPdfEngine in Docker or on a remote server.** `renderHtmlFileAsPdf` sends only the content of the HTML file. The engine does not receive the CSS, image, font or script files that the page references with relative paths. If the page uses local files, put the HTML file and its files in a .zip and use `renderZipAsPdf`. Keep the same relative paths in the zip. When the client starts IronPdfEngine on the same machine (the default), `renderHtmlFileAsPdf` reads the page and its local files as before.

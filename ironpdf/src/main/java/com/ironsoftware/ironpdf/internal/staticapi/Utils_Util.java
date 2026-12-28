@@ -3,6 +3,7 @@ package com.ironsoftware.ironpdf.internal.staticapi;
 import com.ironsoftware.ironpdf.internal.proto.*;
 import org.slf4j.Logger;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
@@ -129,10 +130,18 @@ final class Utils_Util {
      */
     @SuppressWarnings("SameParameterValue")
     static Iterator<char[]> chunk(char[] data, int chunkSize) {
-        return IntStream.iterate(0, i -> i + chunkSize)
-                .limit((data.length + chunkSize - 1) / chunkSize)
-                .mapToObj(i -> Arrays.copyOfRange(data, i, Math.min(i + chunkSize, data.length)))
-                .iterator();
+        List<char[]> chunks = new ArrayList<>();
+        for (int start = 0; start < data.length; ) {
+            int end = Math.min(start + chunkSize, data.length);
+            // each chunk is sent as UTF-8 on its own, so do not cut a surrogate pair (for example an emoji) in two
+            if (end < data.length && end - start > 1
+                    && Character.isHighSurrogate(data[end - 1]) && Character.isLowSurrogate(data[end])) {
+                end--;
+            }
+            chunks.add(Arrays.copyOfRange(data, start, end));
+            start = end;
+        }
+        return chunks.iterator();
     }
 
     /**
@@ -279,19 +288,23 @@ final class Utils_Util {
     }
 
     /**
-     * Wait and check.
+     * Waits for the answer of IronPdfEngine. Throws when the call failed, also when a part of the answer arrived.
      *
      * @param <T>          the type parameter
      * @param finishLatch  the finish latch
      * @param resultChunks the result chunks
      */
-    static <T> void waitAndCheck(CountDownLatch finishLatch, List<T> resultChunks) {
+    static <T> void waitAndCheck(Utils_ResponseLatch finishLatch, List<T> resultChunks) {
         try {
             finishLatch.await(Setting_Api.ironPdfEngineTimeout, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             e.printStackTrace();
         }
 
+        Throwable error = finishLatch.getError();
+        if (error != null) {
+            throw new RuntimeException("The call to IronPdfEngine failed: " + error.getMessage(), error);
+        }
 
         if (resultChunks.size() == 0) {
             throw new RuntimeException("No response from IronPdfEngine.");

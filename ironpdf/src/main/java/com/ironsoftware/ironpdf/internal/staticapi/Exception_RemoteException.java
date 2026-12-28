@@ -19,7 +19,8 @@ public class Exception_RemoteException extends RuntimeException {
 
     public Exception_RemoteException(String message, String stackTrace, String exceptionType) {
         super(message);
-        this.stackTraceString = stackTrace;
+        // The engine can send an error without a stack trace. With null, getStackTrace() fails and hides the error.
+        this.stackTraceString = stackTrace == null ? "" : stackTrace;
         this.exceptionType = exceptionType;
     }
 

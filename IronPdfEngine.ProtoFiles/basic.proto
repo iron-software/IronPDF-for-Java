@@ -17,6 +17,11 @@ message HandshakeResponseP {
     string requiredVersion = 2;
     RemoteExceptionP exception = 3;
   }
+  // Whether the engine renders with Chrome web security on (same-origin policy, TLS certificate checks and
+  // mixed-content blocking). The engine reads it once at start-up from enable_web_security or
+  // IRONPDF_ENGINE_ENABLE_WEB_SECURITY. Unset means the engine predates this field; such an engine always renders
+  // with web security off.
+  optional bool web_security_enabled = 4;
 }
 
 // Exceptions
