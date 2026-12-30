@@ -58,6 +58,9 @@ final class Access {
     private static final int MAX_RETRY_ATTEMPTS_ENGINE_EXITED = 3;
     /** How long IronPDF waits for a stopped engine process to end before it kills the process. */
     static final long ENGINE_STOP_TIMEOUT_MS = 5000;
+
+    /** A killed process always ends, but on a busy computer Windows can need many seconds to close it and its port. */
+    static final long ENGINE_KILL_TIMEOUT_MS = 60_000;
     /** Why the last engine process stopped during start-up, or null when it did not. */
     private static volatile String engineStartFailure = null;
 
@@ -734,12 +737,12 @@ final class Access {
      * Stops an engine process and waits until it has ended. Until then it holds its port, and a new engine cannot start.
      * Kills the process when it does not end in time.
      */
-    static void stopProcess(Process proc, long timeoutMs) {
+    static void stopProcess(Process proc, long timeoutMs, long killTimeoutMs) {
         proc.destroy();
         try {
             if (!waitForProcessEnd(proc, timeoutMs)) {
                 proc.destroyForcibly();
-                if (!waitForProcessEnd(proc, 1000)) {
+                if (!waitForProcessEnd(proc, killTimeoutMs)) {
                     logger.warn("The IronPdfEngine process did not stop.");
                 }
             }
@@ -840,7 +843,7 @@ final class Access {
         shutdownChanel();
 
         if (ironPdfProcess != null) {
-            stopProcess(ironPdfProcess, ENGINE_STOP_TIMEOUT_MS);
+            stopProcess(ironPdfProcess, ENGINE_STOP_TIMEOUT_MS, ENGINE_KILL_TIMEOUT_MS);
         }
         ironPdfProcess = null;
 

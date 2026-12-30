@@ -10,7 +10,7 @@ public enum ContentOverlapBehavior {
      */
     IGNORE("Ignore"),
     /**
-     * Add the header or footer, and write a warning with the page indexes to the log of IronPdfEngine.
+     * Add the header or footer, and write a warning with the page indexes to the log of your application (SLF4J).
      */
     WARN("Warn"),
     /**

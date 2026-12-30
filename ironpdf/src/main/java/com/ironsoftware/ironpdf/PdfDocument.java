@@ -2952,6 +2952,8 @@ public class PdfDocument implements Printable, AutoCloseable {
      * Convert the current document into the specified PDF-A standard format
      * <p>To sign a PDF/A-4 document, save it and open it again first: a signature that is added before that is not
      * valid.</p>
+     * <p>A PDF/A-4 document that is opened and saved again, also to sign it, is no longer valid PDF/A-4, because
+     * IronPdfEngine adds an /Info entry. For a document that is signed and valid PDF/A, use PDF/A-3b.</p>
      *
      * @param pdfAVersion PDF-A standard version
      * @return A {@link PdfDocument}
@@ -2966,6 +2968,8 @@ public class PdfDocument implements Printable, AutoCloseable {
      * Convert the current document into the specified PDF-A standard format
      * <p>To sign a PDF/A-4 document, save it and open it again first: a signature that is added before that is not
      * valid.</p>
+     * <p>A PDF/A-4 document that is opened and saved again, also to sign it, is no longer valid PDF/A-4, because
+     * IronPdfEngine adds an /Info entry. For a document that is signed and valid PDF/A, use PDF/A-3b.</p>
      *
      * @param pdfAVersion PDF-A standard version
      * @param customICCFilePath (Optional) Custom color profile file path

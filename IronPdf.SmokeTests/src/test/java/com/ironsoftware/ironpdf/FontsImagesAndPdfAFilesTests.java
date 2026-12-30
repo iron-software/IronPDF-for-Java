@@ -11,6 +11,7 @@ import com.ironsoftware.ironpdf.render.ChromePdfRenderOptions;
 import com.ironsoftware.ironpdf.security.SecurityOptions;
 import com.ironsoftware.ironpdf.standard.*;
 import com.ironsoftware.ironpdf.text.PdfTextBlock;
+import com.ironsoftware.ironpdf.text.PdfTextObject;
 import com.ironsoftware.ironpdf.text.PdfTextSpan;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -128,31 +129,31 @@ public class FontsImagesAndPdfAFilesTests extends TestBase {
     @Test
     public final void ReplaceFont_OfTwoFontsWithTheSameStandardFont() throws IOException {
         String cyrillic = "\u0442\u0435\u043A\u0441\u0442";
-        for (String latin : new String[]{"<p style='font-family:monospace'>Code</p>", ""}) {
-            PdfDocument pdf = PdfDocument.renderHtmlAsPdf("<p style='font-family:serif'>Some</p><p style='font-family:serif'>"
-                    + cyrillic + "</p>" + latin + "<p style='font-family:monospace'>" + cyrillic + "</p>");
-            List<PdfFontInfo> fonts = pdf.getFonts().stream()
-                    .filter(f -> f.getType() == PdfFontType.TYPE0).collect(Collectors.toList());
-            Assertions.assertEquals(2, fonts.size(), fonts.toString());
-            // the font of the text "Some" first
-            long serif = pdf.getTextObjects(0).stream().filter(t -> t.getContents().contains("Some"))
-                    .findFirst().orElseThrow(AssertionError::new).getFontObjectNumber();
-            long mono = fonts.stream().map(PdfFontInfo::getObjectNumber).filter(n -> n != serif)
-                    .findFirst().orElseThrow(AssertionError::new);
-
-            PdfFontInfo helvetica = pdf.replaceFont(serif, StandardFont.HELVETICA);
-            if (latin.isEmpty()) {
-                Assertions.assertThrows(IllegalStateException.class,
-                        () -> pdf.replaceFont(mono, StandardFont.HELVETICA));
-            } else {
-                PdfFontInfo second = pdf.replaceFont(mono, StandardFont.HELVETICA);
+        String mono = "<p style='font-family:monospace'>";
+        // the second font has text that can and cannot change, only text that can change, or only text that cannot
+        for (String end : new String[]{mono + "Code</p>" + mono + cyrillic + "</p>", mono + "Code</p>",
+                mono + cyrillic + "</p>"}) {
+            PdfDocument pdf = PdfDocument.renderHtmlAsPdf("<p style='font-family:serif'>Some</p>"
+                    + "<p style='font-family:serif'>" + cyrillic + "</p>" + end);
+            // find the fonts by their text: the number of fonts is different on each operating system
+            PdfFontInfo helvetica = pdf.replaceFont(fontOf(pdf, "Some"), StandardFont.HELVETICA);
+            if (end.contains("Code")) {
+                PdfFontInfo second = pdf.replaceFont(fontOf(pdf, "Code"), StandardFont.HELVETICA);
                 Assertions.assertEquals("Helvetica", second.getName());
-                Assertions.assertEquals(second.getObjectNumber(), pdf.getTextObjects(0).stream()
-                        .filter(t -> t.getContents().contains("Code")).findFirst().orElseThrow(AssertionError::new)
-                        .getFontObjectNumber());
                 Assertions.assertEquals(helvetica.getObjectNumber(), second.getObjectNumber());
+                Assertions.assertEquals(second.getObjectNumber(), fontOf(pdf, "Code"));
+            } else {
+                List<PdfTextObject> texts = pdf.getTextObjects(0);
+                long last = texts.get(texts.size() - 1).getFontObjectNumber();
+                Assertions.assertThrows(IllegalStateException.class,
+                        () -> pdf.replaceFont(last, StandardFont.HELVETICA));
             }
         }
+    }
+
+    private static long fontOf(PdfDocument pdf, String text) {
+        return pdf.getTextObjects(0).stream().filter(t -> t.getContents().contains(text)).findFirst()
+                .orElseThrow(AssertionError::new).getFontObjectNumber();
     }
 
     @Test

@@ -86,7 +86,7 @@ public class EngineRestartTests extends TestBase {
     @Test
     public final void StopWaitsUntilTheProcessHasEnded() {
         FakeProcess process = new FakeProcess(300);
-        Access.stopProcess(process, 5000);
+        Access.stopProcess(process, 5000, 1000);
         Assertions.assertFalse(process.isAlive());
         Assertions.assertFalse(process.killed);
     }
@@ -94,15 +94,24 @@ public class EngineRestartTests extends TestBase {
     @Test
     public final void StopKillsAProcessThatDoesNotEnd() {
         FakeProcess process = new FakeProcess(-1);
-        Access.stopProcess(process, 200);
+        Access.stopProcess(process, 200, 200);
         Assertions.assertTrue(process.killed);
+    }
+
+    /** On a busy computer a killed engine keeps its port for seconds, and the next engine could not start. */
+    @Test
+    public final void StopWaitsForAKilledProcessThatEndsSlowly() {
+        FakeProcess process = new FakeProcess(2000);
+        Access.stopProcess(process, 200, 10_000);
+        Assertions.assertTrue(process.killed);
+        Assertions.assertFalse(process.isAlive());
     }
 
     @Test
     public final void InterruptedStopKeepsTheInterrupt() {
         FakeProcess process = new FakeProcess(-1);
         Thread.currentThread().interrupt();
-        Access.stopProcess(process, 5000);
+        Access.stopProcess(process, 5000, 1000);
         Assertions.assertTrue(Thread.interrupted());
         Assertions.assertTrue(process.killed);
     }
@@ -173,7 +182,7 @@ public class EngineRestartTests extends TestBase {
             Assertions.assertTrue(System.nanoTime() - start < 30_000_000_000L);
         } finally {
             IronPdfEngineManager.stopEngine();
-            Access.stopProcess(other, 5000);
+            Access.stopProcess(other, 5000, Access.ENGINE_KILL_TIMEOUT_MS);
         }
     }
 
