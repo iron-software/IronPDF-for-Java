@@ -8,15 +8,24 @@ import com.ironsoftware.ironpdf.page.PageInfo;
 import com.ironsoftware.ironpdf.render.*;
 import io.grpc.Metadata;
 import io.grpc.stub.MetadataUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
  * The type Header footer api.
  */
 public final class HeaderFooter_Api {
+
+    private static final Logger logger = LoggerFactory.getLogger(HeaderFooter_Api.class);
+
+    private static final Pattern OVERLAP_MESSAGE =
+            Pattern.compile("IronPDF header/footer content-overlap detected\\.[^\\r\\n]*");
 
     /**
      * Request header with the {@link ContentOverlapBehavior}. The request message has no field for it.
@@ -444,6 +453,26 @@ public final class HeaderFooter_Api {
 
     private static void addHtmlHeaderFooter_Internal(ChromeAddHtmlHeaderFooterRequestP req,
                                                      ContentOverlapBehavior overlapBehavior) {
+        if (overlapBehavior != ContentOverlapBehavior.WARN) {
+            sendHtmlHeaderFooter(req, overlapBehavior);
+            return;
+        }
+        // The engine writes the warning only to its own log. So let it refuse the overlap (it changes nothing then),
+        // write the warning here, and add the header or footer without the check.
+        try {
+            sendHtmlHeaderFooter(req, ContentOverlapBehavior.THROW);
+        } catch (RuntimeException e) {
+            Matcher overlap = OVERLAP_MESSAGE.matcher(String.valueOf(e));
+            if (!overlap.find()) {
+                throw e;
+            }
+            logger.warn(overlap.group().trim());
+            sendHtmlHeaderFooter(req, ContentOverlapBehavior.IGNORE);
+        }
+    }
+
+    private static void sendHtmlHeaderFooter(ChromeAddHtmlHeaderFooterRequestP req,
+                                             ContentOverlapBehavior overlapBehavior) {
 
         RpcClient client = Access.ensureConnection();
 

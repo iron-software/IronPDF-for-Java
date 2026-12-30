@@ -85,7 +85,9 @@ public class FormManager {
      *
      * @param currentFieldName Current fully qualified field name
      * @param newFieldName     New partial field name Please use a fully qualified field name for
-     *                         CurrentFieldName, and a partial field name for NewFieldName
+     *                         CurrentFieldName, and a partial field name for NewFieldName. Use a name that no other
+     *                         field has: IronPDF does not check it, and two fields with one name share one value
+     *                         in PDF viewers.
      * @return New fully-qualified field name
      */
     public String renameField(String currentFieldName, String newFieldName) {

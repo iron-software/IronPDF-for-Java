@@ -64,7 +64,9 @@ public class RedactTextOptions {
     }
 
     /**
-     * Gets the text that replaces the redacted text. One character is repeated for each redacted character. Default is "*".
+     * Gets the text that replaces the redacted text. One character is repeated to fill the width of the redacted text.
+     * A longer text is cut off at that width, and appears more than once when the PDF stores the redacted text in
+     * pieces, for example "SECRET-" and "CARD". Default is "*".
      *
      * @return the value
      */
@@ -73,7 +75,9 @@ public class RedactTextOptions {
     }
 
     /**
-     * Sets the text that replaces the redacted text. One character is repeated for each redacted character. Default is "*".
+     * Sets the text that replaces the redacted text. One character is repeated to fill the width of the redacted text.
+     * A longer text is cut off at that width, and appears more than once when the PDF stores the redacted text in
+     * pieces, for example "SECRET-" and "CARD". Default is "*".
      *
      * @param replacementText the value
      */

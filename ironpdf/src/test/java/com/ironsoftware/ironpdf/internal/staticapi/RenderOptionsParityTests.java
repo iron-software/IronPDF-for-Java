@@ -117,6 +117,19 @@ public class RenderOptionsParityTests extends TestBase {
                 PdfDocument.renderHtmlAsPdf(html, options).getPagesInfo().get(0).getWidth(), 0.001);
     }
 
+    /** What slf4j-simple, the logger of the tests, writes while the action runs. */
+    private static String logOf(Runnable action) {
+        java.io.PrintStream original = System.err;
+        java.io.ByteArrayOutputStream captured = new java.io.ByteArrayOutputStream();
+        System.setErr(new java.io.PrintStream(captured, true));
+        try {
+            action.run();
+        } finally {
+            System.setErr(original);
+        }
+        return captured.toString();
+    }
+
     @Test
     public final void OverlapBehavior_FindsContentUnderAHeaderOrFooter() throws IOException {
         HtmlHeaderFooter affix = new HtmlHeaderFooter();
@@ -131,8 +144,15 @@ public class RenderOptionsParityTests extends TestBase {
         Assertions.assertTrue(e.toString().contains("overlaps existing content on page index(es): 0"), e.toString());
         Assertions.assertFalse(pdf.extractAllText().contains("AFFIX"));
 
-        pdf.addHtmlHeader(affix, options, PageSelection.allPages(), ContentOverlapBehavior.WARN);
-        Assertions.assertTrue(pdf.extractAllText().contains("AFFIX"));
+        String log = logOf(() -> pdf.addHtmlHeader(affix, options, PageSelection.allPages(), ContentOverlapBehavior.WARN));
+        Assertions.assertTrue(log.contains("overlaps existing content on page index(es): 0"), log);
+        Assertions.assertEquals(2, pdf.extractAllText().split("AFFIX", -1).length);
+
+        PdfDocument noOverlap = PdfDocument.renderHtmlAsPdf("<p>Body text</p>");
+        affix.setMaxHeight(10);
+        log = logOf(() -> noOverlap.addHtmlHeader(affix, options, PageSelection.allPages(), ContentOverlapBehavior.WARN));
+        Assertions.assertFalse(log.contains("content-overlap detected"), log);
+        Assertions.assertEquals(2, noOverlap.extractAllText().split("AFFIX", -1).length);
 
         PdfDocument free = PdfDocument.renderHtmlAsPdf("<p>Body text</p>");
         affix.setMaxHeight(10);
